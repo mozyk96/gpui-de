@@ -29,6 +29,8 @@ until implementation and validation are complete.
   `src/effects/liquid_glass.rs` uses these APIs for a rounded refractive lens.
   Headless Vulkan tests passed two-pass composition, readback, and lens
   refraction with unchanged pixels outside the lens.
+- Reload: `src/file_watch.rs` watches the parent directory and reports native
+  file events for shader and animation reload, including atomic editor saves.
 - Verification: Linux unit tests, doctests and Rustdoc passed without opening
   windows. Android `aarch64-linux-android` passed `cargo check --lib`. Windows
   `x86_64-pc-windows-gnu` passed check-only using LLVM resource tools and
@@ -63,14 +65,14 @@ until implementation and validation are complete.
    without bundled SVGs, styling precedence, and platform-specific behavior.
    Fill confirmed gaps with native elements. Audit exported types, existing
    callers, and semver policy before freezing names. Do not add a gallery.
-2. **Effects and shaders:** add file watching and editor conveniences on
-   top of offscreen previews. GPUI-CE 0.3 does not expose programmable scene
+2. **Effects and shaders:** improve editor integration on top of offscreen
+   previews. GPUI-CE 0.3 does not expose programmable scene
    passes or backdrop textures to applications; inline refractive glass,
    distortion and custom scene shaders need an upstream hook or renderer
    integration. Test Windows and Android GPU preview backends.
 3. **Animation:** reuse Kit timing, easing, keyframes, interpolation, springs,
    transitions, and sequences. Build on the playhead and clips with GPUI
-   scheduling, gesture adapters, multi-clip composition, and file watching.
+   scheduling, gesture adapters, and multi-clip composition.
    Verify window redraws stop when playback settles.
 4. **Desktop:** extend the existing Linux Layer Shell, input-region and
    fractional-scale backend. Verify roles, focus, monitor selection and VRR.

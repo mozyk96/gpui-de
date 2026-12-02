@@ -19,6 +19,8 @@
 - Added a Liquid Glass pass with refraction, blur, tint and rim lighting for
   offscreen textures.
 - Added editable versioned JSON animation clips, preview, and reload.
+- Added native file-change notifications for shader and animation hot reload,
+  including editor saves that replace a file.
 - Added frame-rate-independent gesture inertia with friction, interruption,
   and application-defined bounce points.
 

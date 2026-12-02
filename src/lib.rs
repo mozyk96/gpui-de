@@ -47,6 +47,8 @@ pub mod animation;
 pub mod app;
 pub mod desktop;
 pub mod effects;
+#[cfg(not(target_family = "wasm"))]
+pub mod file_watch;
 #[cfg(feature = "component")]
 pub mod panel;
 pub mod prelude;

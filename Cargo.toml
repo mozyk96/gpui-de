@@ -41,6 +41,7 @@ futures-core = "0.3"
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 anyhow = "1"
 image = { version = "0.25", default-features = false }
+notify = "8"
 wgpu = { version = "29", default-features = false, features = ["dx12", "gles", "metal", "std", "vulkan", "wgsl"] }
 
 [dev-dependencies]

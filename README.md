@@ -89,7 +89,8 @@ edge refraction, blur, tint, and directional rim lighting. The size-based
 entry points, resource bindings, and pipeline constants. Call
 `shaders::ShaderFile::reload` after a save or a watcher notification to update
 the source while retaining the last valid version on failure. On native
-platforms, `shaders::preview::PreviewRenderer` compiles fragment shaders,
+platforms, `file_watch::FileWatch` delivers file changes for shader and
+animation reload. `shaders::preview::PreviewRenderer` compiles fragment shaders,
 binds wgpu resources, and composes passes offscreen. Capture the final target
 as a GPUI image to display it in an editor. Inline scene effects such as
 shader-based backdrop refraction still require GPUI renderer integration.
