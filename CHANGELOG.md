@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Added `widgets` as a namespace for GPUI-CE Kit controls and layouts.
+- Added `application`, `initialize`, and `open_window_with` for custom
+  application lifecycles and native window options.
+- Made the legacy icon source opt-in via `assets`; applications can supply
+  their own `AssetSource`.
+- Added Linux Wayland layer-surface, panel and wallpaper window options.
+- Added clock-independent keyframe playback with seek, pause, reversal and
+  precomputed samples.
+- Skip the backdrop filter for zero-radius glass surfaces.
+
 ## 0.1.0
 
 - Initial GPUI-CE-based toolkit with application startup, themes, dock and

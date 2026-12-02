@@ -39,22 +39,38 @@ cargo run --example minimal
 
 ## API
 
-- `run` and `LaunchOptions` initialize GPUI, assets, theme, and a window.
-  For custom lifecycle or error handling, call `gpui_de::gpui::init` and use
-  `open_window`, which returns GPUI's `Result`.
+- `run` and `LaunchOptions` initialize GPUI, the theme, and a desktop window.
+  For a custom lifecycle, use `application().run(...)` with `initialize`.
+  `open_window` accepts `LaunchOptions`; `open_window_with` accepts native
+  `WindowOptions`. Both return GPUI's `Result` with the window and view handles.
+  Android hosts supply their own GPUI backend with
+  `Application::with_platform` before calling `initialize`.
+- `widgets` exposes Kit controls, menus, dialogs, inputs, lists, tables,
+  navigation, charts, and layouts. Configure the widget with its builders
+  and compose it with fluent GPUI elements.
 - `gpui_de::gpui` re-exports GPUI Kit, including its `component` and `base`
   namespaces. Use its controls, editor, dock serialization and lower-level
   GPUI functionality directly.
 - `Workspace`, `tabs` and `ContentPanel` simplify dock integration.
 - `theme` provides light/dark switching and `Theme::update`-based custom colors.
 - `Glass` creates a rounded translucent surface using GPUI's backdrop
-  filter. `animation` exposes entry effects and existing motion primitives.
+  filter. `animation` exposes entry effects and Kit motion primitives.
+  Use `animation::Timeline` to scrub or reverse one or more keyframe tracks,
+  or `animation::bake_keyframes` to precompute samples.
+- On Linux, `desktop::wayland` prepares Layer Shell options for panels,
+  wallpapers, docks, launchers and overlays. Check the Wayland backend
+  with `is_wayland`; the compositor must also advertise Layer Shell.
+  Open through `App::open_window` for surfaces that paint their own alpha.
 
-The default features are `component` and `assets`. Disable them with
-`default-features = false` for the base-only layer. `tree-sitter` enables the
-Kit's optional language grammars. `test-support` enables upstream test APIs.
-Theme mode follows the system only at startup; call `theme::sync_system` to
-apply a later appearance change. Without `component`, theme options are inert.
+The default `component` feature enables widgets. Use
+`default-features = false` for the base-only layer. No icon pack is registered
+by default. Widgets that look up SVG paths need an application-provided
+`AssetSource`, installed with `Application::with_assets`. To restore the 0.1
+default icon source, explicitly enable `features = ["assets"]`.
+`tree-sitter` enables the Kit's optional language grammars and `test-support`
+enables upstream test APIs. Theme mode follows the system only at startup;
+call `theme::sync_system` to apply a later appearance change. Without
+`component`, theme options are inert.
 
 ### Effects and limitations
 

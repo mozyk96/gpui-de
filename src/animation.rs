@@ -1,8 +1,11 @@
-//! Small animation helpers backed by GPUI's animation engine.
+//! Fluent element animations, motion primitives and clock-independent playback.
 use gpui_kit::{
     Animation, AnimationElement, AnimationExt, ElementId, IntoElement, Pixels, Styled, px,
 };
 use std::time::Duration;
+
+mod timeline;
+pub use timeline::{Timeline, TimelineDirection, bake_keyframes};
 
 /// Animate an element's opacity and vertical offset on entry.
 ///
@@ -14,7 +17,7 @@ pub fn fade_in<E: IntoElement + Styled + 'static>(
 ) -> AnimationElement<E> {
     element.with_animation(
         id,
-        Animation::new(duration).with_easing(|t| 1. - (1. - t).powi(3)),
+        Animation::new(duration).with_easing(ease_out_cubic),
         |element, t| element.opacity(t).mt(px(8. * (1. - t))),
     )
 }
@@ -32,7 +35,7 @@ pub fn grow_in<E: IntoElement + Styled + 'static>(
     let from_scale = from_scale.clamp(0., 1.);
     element.with_animation(
         id,
-        Animation::new(duration).with_easing(|t| 1. - (1. - t).powi(3)),
+        Animation::new(duration).with_easing(ease_out_cubic),
         move |element, t| {
             let scale = from_scale + (1. - from_scale) * t;
             element.w(width * scale).h(height * scale).opacity(t)

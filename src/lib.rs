@@ -9,7 +9,7 @@
 //! It deliberately stays close to GPUI: every helper returns ordinary GPUI
 //! elements, and the full GPUI and GPUI Kit APIs remain reachable.
 //!
-//! ## Quick start
+//! ## Desktop quick start
 //!
 //! ```no_run
 //! use gpui_de::prelude::*;
@@ -28,6 +28,7 @@
 //! }
 //!
 //! fn main() {
+//!     # #[cfg(not(any(target_os = "android", target_os = "ios")))]
 //!     gpui_de::run(
 //!         LaunchOptions::new("Hello"),
 //!         |_, cx| cx.new(|_| Hello),
@@ -35,13 +36,16 @@
 //! }
 //! ```
 //!
-//! For dock layouts see [`Workspace`] and [`ContentPanel`].
+//! See [`app::initialize`] and [`app::open_window_with`] for a custom
+//! lifecycle. With the `component` feature, see `widgets` for controls and
+//! layouts, and `Workspace` and `ContentPanel` for dock helpers.
 
 pub use gpui_kit as gpui;
 pub use gpui_kit::base;
 
 pub mod animation;
 pub mod app;
+pub mod desktop;
 pub mod effects;
 #[cfg(feature = "component")]
 pub mod panel;
@@ -49,9 +53,13 @@ pub mod prelude;
 #[cfg(feature = "component")]
 pub mod theme;
 #[cfg(feature = "component")]
+pub mod widgets;
+#[cfg(feature = "component")]
 pub mod workspace;
 
-pub use app::{ColorMode, LaunchOptions, open_window, run, run_simple};
+pub use app::{ColorMode, LaunchOptions, initialize, open_window, open_window_with};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub use app::{application, run, run_simple};
 pub use effects::{Glass, GlassTint};
 
 #[cfg(feature = "component")]

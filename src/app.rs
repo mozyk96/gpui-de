@@ -1,5 +1,7 @@
 //! Application startup and window configuration.
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use gpui_kit::Application;
 use gpui_kit::{
     AnyWindowHandle, App, Bounds, Entity, Pixels, Render, SharedString, Size, Window, WindowBounds,
     WindowKind, WindowOptions, point, px, size,
@@ -110,8 +112,8 @@ impl LaunchOptions {
 
     /// Build the corresponding GPUI window options.
     ///
-    /// This does not initialize GPUI or apply a theme. Use it with
-    /// [`gpui_kit::open_window`] when managing your own application lifecycle.
+    /// This does not initialize GPUI or apply a theme. Customize the result and
+    /// pass it to [`open_window_with`] when managing your own application lifecycle.
     pub fn window_options(&self, cx: &App) -> WindowOptions {
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -135,11 +137,36 @@ impl LaunchOptions {
     }
 }
 
+/// Construct a GPUI application with the current platform backend.
+///
+/// When the opt-in `assets` feature is enabled, this installs GPUI Kit's
+/// legacy icon source. Replace it with `Application::with_assets` to supply
+/// your own assets. Call [`initialize`] inside `Application::run`.
+///
+/// On Android and iOS, construct the application with
+/// `Application::with_platform` and the host's platform backend instead.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn application() -> Application {
+    let app = gpui_kit::application();
+    #[cfg(feature = "assets")]
+    let app = app.with_assets(gpui_kit::assets::Assets);
+    app
+}
+
+/// Initialize the enabled GPUI Kit layers and apply the initial color mode.
+///
+/// Call once per application, before opening windows. Color mode has no
+/// effect in builds without the `component` feature.
+pub fn initialize(cx: &mut App, color_mode: ColorMode) {
+    gpui_kit::init(cx);
+    apply_color_mode(color_mode, cx);
+}
+
 /// Run a single-window GPUI-DE application.
 ///
-/// This initializes GPUI, the component library and bundled assets, applies the
-/// requested theme, opens one centered window and activates it. The `build`
-/// closure receives the window and app so it can construct your root view.
+/// This initializes the enabled GPUI Kit layers, applies the requested theme,
+/// opens one centered window and activates it. The `build` closure receives
+/// the window and app so it can construct your root view.
 ///
 /// ```no_run
 /// use gpui_de::prelude::*;
@@ -158,19 +185,15 @@ impl LaunchOptions {
 ///     });
 /// }
 /// ```
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn run<V>(
     options: LaunchOptions,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
 ) where
     V: Render + 'static,
 {
-    let app = gpui_kit::application();
-    #[cfg(feature = "assets")]
-    let app = app.with_assets(gpui_kit::assets::Assets);
-
-    app.run(move |cx| {
-        gpui_kit::init(cx);
-        apply_color_mode(options.color_mode, cx);
+    application().run(move |cx| {
+        initialize(cx, options.color_mode);
 
         let (window, _view) =
             open_window(&options, cx, build).expect("failed to open the main window");
@@ -185,19 +208,56 @@ pub fn run<V>(
     });
 }
 
-/// Open a window in an already initialized application, returning any platform
-/// error to the caller. Call `gpui_de::gpui::init(cx)` first.
+/// Open a window using GPUI-DE's launch settings.
+///
+/// Call [`initialize`] first. The color mode in `options` is used by the
+/// single-window runner; this function does not change the application theme.
 pub fn open_window<V: Render>(
     options: &LaunchOptions,
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
 ) -> gpui_kit::Result<(AnyWindowHandle, Entity<V>)> {
-    gpui_kit::open_window(options.window_options(cx), cx, build)
+    open_window_with(options.window_options(cx), cx, build)
+}
+
+/// Open a GPUI Kit window with full native window options.
+///
+/// Call [`initialize`] first. The builder returns the content view; GPUI Kit
+/// installs its window root for dialogs, menus and other overlays. The caller
+/// receives both the window handle and content entity, and controls when the
+/// application quits.
+///
+/// ```no_run
+/// use gpui_de::prelude::*;
+///
+/// struct Content;
+/// impl Render for Content {
+///     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+///         div().child("Fixed-size window")
+///     }
+/// }
+///
+/// # #[cfg(not(any(target_os = "android", target_os = "ios")))]
+/// application().run(|cx| {
+///     initialize(cx, ColorMode::System);
+///     let mut options = LaunchOptions::new("Tools").window_options(cx);
+///     options.is_resizable = false;
+///     open_window_with(options, cx, |_, cx| cx.new(|_| Content))
+///         .expect("open tools window");
+/// });
+/// ```
+pub fn open_window_with<V: Render>(
+    options: WindowOptions,
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
+) -> gpui_kit::Result<(AnyWindowHandle, Entity<V>)> {
+    gpui_kit::open_window(options, cx, build)
 }
 
 /// Run a single-window application with default options.
 ///
 /// A shorter spelling of [`run`] for examples and small tools.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn run_simple<V>(
     title: impl Into<SharedString>,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
@@ -207,6 +267,7 @@ pub fn run_simple<V>(
     run(LaunchOptions::new(title), build);
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn activate(window: AnyWindowHandle, cx: &mut App) {
     let _ = window.update(cx, |_, window, _| window.activate());
 }

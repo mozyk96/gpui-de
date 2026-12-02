@@ -1,4 +1,8 @@
 //! Composable glass surfaces using GPUI's backdrop filter.
+//!
+//! Apply additional effects with GPUI's fluent styling methods. Use
+//! [`Styled::blur`] for the element and its children, and
+//! [`Styled::backdrop_blur`] for the pixels already painted behind it.
 use gpui_kit::{Div, Hsla, Pixels, Styled, div, hsla, px};
 
 /// Preset glass tint.
@@ -72,13 +76,17 @@ impl Glass {
             GlassTint::Light => (hsla(0., 0., 1., 0.68), hsla(0., 0., 1., 0.7)),
             GlassTint::Custom(tint) => (tint, hsla(0., 0., 1., 0.2)),
         };
-        div()
+        let surface = div()
             .rounded(self.radius)
             .border_1()
             .border_color(border)
             .bg(tint)
-            .backdrop_blur(self.blur)
-            .shadow_lg()
+            .shadow_lg();
+        if self.blur > px(0.) {
+            surface.backdrop_blur(self.blur)
+        } else {
+            surface
+        }
     }
 }
 
@@ -98,7 +106,7 @@ mod tests {
     #[test]
     fn zero_blur_is_an_explicit_fallback() {
         let mut panel = Glass::dark().blur(px(0.)).build();
-        let filters = panel.style().backdrop_filter.as_ref().unwrap();
-        assert!(matches!(filters.as_slice(), [Filter::Blur(radius)] if *radius == px(0.)));
+        assert!(panel.style().backdrop_filter.is_none());
+        assert!(panel.style().background.is_some());
     }
 }
