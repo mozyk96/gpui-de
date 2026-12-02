@@ -44,7 +44,7 @@ pub use gpui_kit::component::{
 macro_rules! mark {
     ($path:literal) => {
         concat!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d=""#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d=""#,
             $path,
             r#""/></svg>"#,
         )
@@ -105,6 +105,99 @@ mod tests {
         ] {
             assert!(assets.load(icon.path()).unwrap().starts_with(b"<svg"));
         }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui_kit::test]
+    fn common_controls_render_in_one_sdk_window(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::component::button::ButtonVariants;
+        use gpui_kit::test::TestWindowExt;
+        use gpui_kit::{
+            AppContext, Context, IntoElement, ParentElement, Render, Styled, Window, px,
+        };
+
+        struct Controls;
+
+        impl Render for Controls {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                v_flex()
+                    .gap_2()
+                    .p_4()
+                    .child(label::Label::new("Settings"))
+                    .child(button::Button::new("save").primary().label("Save"))
+                    .child(
+                        checkbox::Checkbox::new("remember")
+                            .label("Remember")
+                            .checked(true),
+                    )
+                    .child(
+                        switch::Switch::new("updates")
+                            .label("Updates")
+                            .checked(true),
+                    )
+                    .child(radio::Radio::new("preview").label("Preview").checked(true))
+                    .child(progress::Progress::new("progress").value(40.))
+                    .child(separator::Separator::horizontal())
+                    .child(tag::Tag::primary().child("Beta"))
+                    .child(
+                        badge::Badge::new()
+                            .count(3)
+                            .child(gpui_kit::div().size(px(32.))),
+                    )
+                    .child(spinner::Spinner::new())
+            }
+        }
+
+        cx.update(|app| {
+            crate::initialize(app, crate::ColorMode::Dark);
+            let (window, _) =
+                crate::open_window_with(Default::default(), app, |_, cx| cx.new(|_| Controls))
+                    .unwrap();
+            window
+                .update(app, |_, window, app| {
+                    window.render_frame(app);
+                })
+                .unwrap();
+        });
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui_kit::test]
+    fn focused_input_receives_typed_text(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        use gpui_kit::{
+            AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render, Styled,
+            Window,
+        };
+
+        struct Form {
+            input: Entity<input::InputState>,
+        }
+
+        impl Render for Form {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                v_flex().p_4().child(input::Input::new(&self.input))
+            }
+        }
+
+        cx.update(|app| {
+            crate::initialize(app, crate::ColorMode::Dark);
+            let (window, view) = crate::open_window_with(Default::default(), app, |window, cx| {
+                let input = cx.new(|cx| input::InputState::new(window, cx));
+                cx.new(|_| Form { input })
+            })
+            .unwrap();
+            window
+                .update(app, |_, window, app| {
+                    let input = view.read(app).input.clone();
+                    let focus = input.read(app).focus_handle(app);
+                    window.focus(&focus, app);
+                    window.render_frame(app);
+                    window.input("hello", app);
+                    assert_eq!(input.read(app).value().as_ref(), "hello");
+                })
+                .unwrap();
+        });
     }
 
     #[cfg(feature = "test-support")]

@@ -25,7 +25,9 @@
   through the standard `ext-workspace-v1` protocol.
 - Added Linux global shortcut sessions through XDG Desktop Portal.
 - Added Linux StatusNotifier tray host APIs for item discovery, icons,
-  updates and actions.
+  updates, actions, and DBusMenu layout and event forwarding.
+- Retain the last drawable shader preview when an editor edit fails
+  validation or pipeline compilation.
 - Added clock-independent keyframe playback with seek, pause, reversal and
   precomputed samples.
 - Skip the backdrop filter for zero-radius glass surfaces.

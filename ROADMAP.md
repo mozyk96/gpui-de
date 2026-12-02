@@ -13,9 +13,10 @@ release gates below remain open.
   Legacy paths and the default Kit icon catalog remain supported. Apps can
   opt into `component` alone for geometric state and action marks without
   embedding the icon catalog.
-  A headless SDK test verifies keyboard activation and accessibility
-  semantics on a styled, controlled Checkbox. Kit 0.3 needs explicit
-  `aria_disabled(true)` to announce a disabled Checkbox.
+  Headless SDK tests cover keyboard activation and accessibility semantics
+  on a styled, controlled Checkbox, a mixed control layout, and text entry in
+  a focused Input. Kit 0.3 needs explicit `aria_disabled(true)` to announce a
+  disabled Checkbox.
 - Wayland: `src/desktop/wayland.rs` prepares validated layer dimensions and
   panel and wallpaper presets for the existing GPUI-CE backend.
   `layer_shell_version` reported v5 on Plasma without creating a surface.
@@ -87,9 +88,12 @@ release gates below remain open.
   presentation alpha and refraction; read-only Wayland and tray probes use the
   running Plasma session. The probes create no surfaces and register no tray host.
   The shader CLI recovered from an invalid atomic save and produced the
-  correct RGB frames before and after it. All 32 tests and 21 doctests passed
-  on Linux, and Clippy passed for all targets and features on that host.
-  Linux and Android Rustdoc passed with warnings and missing docs denied.
+  correct RGB frames before and after it. All 133 tests (including
+  `test-support` and `tree-sitter`), 22 doctests, and the all-feature
+  all-target check passed on Linux; Clippy passed for all targets and
+  features on that host. Linux and Android Rustdoc passed with warnings and
+  missing docs denied. `cargo package --locked --offline --allow-dirty`
+  verified a 104-file, 1.4 MiB crate with the embedded backend.
 - Interactive Linux verification: a real Kit window accepted pointer and
   Tab/Space interaction. Its animation reached the endpoint and stopped,
   and the displayed WGPU preview handled an invalid atomic edit followed by

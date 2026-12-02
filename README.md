@@ -9,7 +9,7 @@ helpers.
 
 ```toml
 [dependencies]
-gpui-de = "0.1"
+gpui-de = "1.0"
 ```
 
 For this checkout, use `gpui-de = { path = "../gpui-de" }` instead. Rust 1.95
