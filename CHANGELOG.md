@@ -11,6 +11,8 @@
 - Added Wayland workspace discovery, snapshots, and capability-gated actions
   through the standard `ext-workspace-v1` protocol.
 - Added Linux global shortcut sessions through XDG Desktop Portal.
+- Added Linux StatusNotifier tray host APIs for item discovery, icons,
+  updates and actions.
 - Added clock-independent keyframe playback with seek, pause, reversal and
   precomputed samples.
 - Skip the backdrop filter for zero-radius glass surfaces.

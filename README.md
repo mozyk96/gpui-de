@@ -66,7 +66,9 @@ cargo run --example minimal
   `desktop::wayland::workspaces` discovers and controls workspaces where the
   compositor advertises `ext-workspace-v1`.
   `desktop::global_shortcuts` binds user-configurable shortcuts through
-  XDG Desktop Portal on Linux.
+  XDG Desktop Portal on Linux. `desktop::tray` registers a tray host with
+  the running StatusNotifierWatcher service and exposes item updates,
+  metadata, icons, and actions.
 
 The default `component` feature enables widgets. Use
 `default-features = false` for the base-only layer. No icon pack is registered
@@ -103,6 +105,13 @@ GPUI-DE does not initialize the shader or animation helpers unless you call
 them. The default release linker drops unreferenced helper code. When shipping
 an application, set `strip = "symbols"` in its `[profile.release]` if you do
 not need symbols in the distributed executable.
+
+### API compatibility
+
+GPUI-DE is preparing its 1.0 API. The existing `gpui`, `base`, and `prelude`
+paths remain supported alongside the SDK modules. After 1.0, public API and
+re-exported types follow Rust semver; upstream upgrades that break existing
+callers require a GPUI-DE major release.
 
 ## License and attribution
 

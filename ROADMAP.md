@@ -23,6 +23,9 @@ until implementation and validation are complete.
   Plasma session does not advertise this protocol; the unsupported path
   was verified without creating a surface. Actions need a compatible test
   compositor.
+- Tray: `src/desktop/tray.rs` connects to the existing StatusNotifierWatcher,
+  registers a host, and handles item metadata, pixmaps, updates and actions.
+  Interactive item actions and DBusMenu integration are pending.
 - Motion: `src/animation/` adds a seekable, reversible playhead, precomputed
   samples, validated editable JSON clips with reload, and analytic inertial
   motion with explicit collision response. `Glass` skips its filter at zero
@@ -41,6 +44,9 @@ until implementation and validation are complete.
   `x86_64-pc-windows-gnu` passed check-only using LLVM resource tools and
   `GPUI_RENDER_ALLOW_MISSING_DXBC=1`; validate compiled DXBC and runtime on
   Windows before release. `Cargo.lock` is generated locally and ignored.
+- Linux tray discovery was checked against Plasma's watcher without
+  registering an extra host. The Linux test run with headless Vulkan and
+  read-only live probes passed 21 tests and 16 doctests.
 - Linux release-size baseline: `cargo build --release --example minimal`
   produced 58,439,496 bytes on this host. `nm -C` found no GPUI-DE shader,
   clip, timeline, or inertia symbols in the example, which uses glass and a
@@ -81,9 +87,10 @@ until implementation and validation are complete.
    Verify window redraws stop when playback settles.
 4. **Desktop:** extend the existing Linux Layer Shell, input-region and
    fractional-scale backend. Verify roles, focus, monitor selection and VRR.
-   Verify portal shortcuts and standard workspaces on compatible backends.
-   Add tray hosting as a desktop service. Keep COSMIC-specific handling
-   separate; leave COSMIC Comp unchanged.
+   Verify portal shortcuts, standard workspaces and tray actions on
+   compatible backends. Finish DBusMenu integration and determine whether
+   LumiOS needs to provide its own StatusNotifierWatcher. Keep COSMIC
+   extensions separate; leave COSMIC Comp unchanged.
 5. **Performance and release:** record startup, idle memory, minimal release
    binary size, input latency and frame pacing baselines before optimization.
    Verify dead-code elimination and lazy initialization. Finish Rustdoc and

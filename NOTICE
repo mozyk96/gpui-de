@@ -10,3 +10,10 @@ MIT or Apache-2.0 licenses: https://github.com/gfx-rs/wgpu
 
 Linux Global Shortcuts integration uses ashpd, offered under the MIT license:
 https://github.com/bilelmoussaoui/ashpd
+
+Linux tray hosting uses zbus through ashpd. Wayland workspace support uses
+wayland-client and wayland-protocols. These dependencies use the MIT license:
+https://github.com/z-galaxy/zbus and https://github.com/Smithay/wayland-rs
+
+File watching uses Notify, offered under CC0-1.0:
+https://github.com/notify-rs/notify
