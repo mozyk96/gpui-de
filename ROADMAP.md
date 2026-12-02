@@ -99,9 +99,9 @@ release gates below remain open.
   and the displayed WGPU preview handled an invalid atomic edit followed by
   a successful reload. The first-focus setup was added to the fixture so
   its tab order works after changing between Wayland surfaces.
-- Compatibility: the unmodified `v0.1.0` counter example compiled in a
-  separate consumer using 1.0.0 with its default features and fresh registry
-  dependency resolution.
+- Compatibility: the unmodified `v0.1.0` counter example compiles in a
+  separate consumer using 1.0.0 with default features and the embedded
+  backend, and with `component` alone. Its source remains unchanged.
 - Cross-checks: Android `aarch64-linux-android` passed `cargo check --features
   android-host --lib --examples`. Windows `x86_64-pc-windows-gnu` passed
   `cargo check --lib --examples` with `llvm-windres`, `llvm-dlltool`, and
