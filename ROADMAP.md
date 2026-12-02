@@ -18,6 +18,11 @@ until implementation and validation are complete.
 - Shortcuts: `src/desktop/global_shortcuts.rs` uses XDG Desktop Portal
   sessions on Linux, independently of the Wayland integration. Live binding
   and consent-dialog validation is pending.
+- Workspaces: `src/desktop/wayland/workspaces.rs` implements atomic
+  `ext-workspace-v1` snapshots and capability-gated requests. The current
+  Plasma session does not advertise this protocol; the unsupported path
+  was verified without creating a surface. Actions need a compatible test
+  compositor.
 - Motion: `src/animation/` adds a seekable, reversible playhead, precomputed
   samples, validated editable JSON clips with reload, and analytic inertial
   motion with explicit collision response. `Glass` skips its filter at zero
@@ -76,9 +81,9 @@ until implementation and validation are complete.
    Verify window redraws stop when playback settles.
 4. **Desktop:** extend the existing Linux Layer Shell, input-region and
    fractional-scale backend. Verify roles, focus, monitor selection and VRR.
-   Verify portal shortcuts and add workspaces and tray through separately
-   scoped protocol or service integrations. Keep COSMIC-specific handling separate;
-   leave COSMIC Comp unchanged.
+   Verify portal shortcuts and standard workspaces on compatible backends.
+   Add tray hosting as a desktop service. Keep COSMIC-specific handling
+   separate; leave COSMIC Comp unchanged.
 5. **Performance and release:** record startup, idle memory, minimal release
    binary size, input latency and frame pacing baselines before optimization.
    Verify dead-code elimination and lazy initialization. Finish Rustdoc and

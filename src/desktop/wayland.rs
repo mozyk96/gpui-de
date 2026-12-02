@@ -24,6 +24,8 @@ use gpui_kit::{App, Bounds, LinuxWindowBackground, Pixels, Size, WindowBounds, W
 use gpui_kit::{WindowOptions, point, px, size};
 use std::fmt;
 
+pub mod workspaces;
+
 pub use gpui_kit::layer_shell::{
     Anchor, KeyboardInteractivity, Layer, LayerShellNotSupportedError, LayerShellOptions,
 };

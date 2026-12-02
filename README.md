@@ -63,6 +63,8 @@ cargo run --example minimal
   wallpapers, docks, launchers and overlays. Check the Wayland backend
   with `is_wayland`; the compositor must also advertise Layer Shell.
   Open through `App::open_window` for surfaces that paint their own alpha.
+  `desktop::wayland::workspaces` discovers and controls workspaces where the
+  compositor advertises `ext-workspace-v1`.
   `desktop::global_shortcuts` binds user-configurable shortcuts through
   XDG Desktop Portal on Linux.
 

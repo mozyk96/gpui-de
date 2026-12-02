@@ -8,6 +8,8 @@
 - Made the legacy icon source opt-in via `assets`; applications can supply
   their own `AssetSource`.
 - Added Linux Wayland layer-surface, panel and wallpaper window options.
+- Added Wayland workspace discovery, snapshots, and capability-gated actions
+  through the standard `ext-workspace-v1` protocol.
 - Added Linux global shortcut sessions through XDG Desktop Portal.
 - Added clock-independent keyframe playback with seek, pause, reversal and
   precomputed samples.
