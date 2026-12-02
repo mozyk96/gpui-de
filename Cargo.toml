@@ -16,6 +16,13 @@ include = [
     "/examples/**/*.rs",
     "/examples/**/*.wgsl",
     "/Cargo.toml",
+    "/build.rs",
+    "/renderer/*.patch",
+    "/tools/cargo-scene-backdrop.py",
+    "/validation/**/*.md",
+    "/validation/**/*.sh",
+    "/validation/**/*.ps1",
+    "/validation/**/*.xml",
     "/README.md",
     "/ROADMAP.md",
     "/CHANGELOG.md",
@@ -59,13 +66,28 @@ tempfile = "3"
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 pollster = "0.4"
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+async-channel = "2"
+
+[target.'cfg(target_os = "android")'.dev-dependencies]
+android-activity = { version = "=0.6.1", features = ["native-activity"] }
+
 [[example]]
 name = "minimal"
 required-features = ["component"]
 
 [[example]]
+name = "live_validation"
+required-features = ["component"]
+
+[[example]]
 name = "android_host"
 crate-type = ["rlib"]
+required-features = ["android-host", "component"]
+
+[[example]]
+name = "android_apk"
+crate-type = ["cdylib"]
 required-features = ["android-host", "component"]
 
 [package.metadata.docs.rs]

@@ -2,6 +2,10 @@
 
 ## 1.0.0 (unreleased)
 
+- Add a GPUI-CE WGPU renderer patch for programmable layer backdrop passes
+  and in-scene Liquid Glass, with a real nested Wayland validation fixture.
+- Add reproducible Windows DXBC and Android NativeActivity APK build
+  workflows for native validation.
 - Present custom shader output in Linux and FreeBSD GPUI elements without
   GPU readback, with premultiplied alpha for compositing.
 - Drive timelines and inertia from GPUI render frames, compose clips on a

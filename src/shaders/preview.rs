@@ -41,7 +41,7 @@ pub use window::{WindowPreview, WindowPreviewError};
 /// Color format of targets created by [`PreviewRenderer::create_target`].
 pub const PREVIEW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8UnormSrgb;
 
-const FULLSCREEN_VERTEX: &str = "
+pub(crate) const FULLSCREEN_VERTEX: &str = "
     struct VertexOutput {
         @builtin(position) position: vec4<f32>,
         @location(0) uv: vec2<f32>,

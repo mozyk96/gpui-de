@@ -24,7 +24,7 @@ fn softened(uv: vec2<f32>, radius: vec2<f32>) -> vec4<f32> {
     return color;
 }
 
-@fragment fn liquid_glass(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+fn lens_color(uv: vec2<f32>, premultiplied: bool) -> vec4<f32> {
     let original = tap(uv);
     let half_size = lens.bounds.zw * 0.5;
     let center = lens.bounds.xy + half_size;
@@ -55,7 +55,21 @@ fn softened(uv: vec2<f32>, radius: vec2<f32>) -> vec4<f32> {
         color = tap(refracted_uv);
     }
     let rim_light = max(dot(normal, vec2<f32>(-0.6, -0.8)), 0.0);
-    let tinted = mix(color.rgb, lens.tint.rgb, lens.tint.a);
-    let lit = mix(tinted, vec3<f32>(1.0), rim * rim_light * lens.optics.w);
+    var tint = lens.tint.rgb;
+    if lens.target_size.z != 0.0 {
+        tint = select(1.055 * pow(tint, vec3<f32>(1.0 / 2.4)) - 0.055,
+                      12.92 * tint, tint <= vec3<f32>(0.0031308));
+    }
+    let white = select(1.0, color.a, premultiplied);
+    let tinted = mix(color.rgb, tint * white, lens.tint.a);
+    let lit = mix(tinted, vec3<f32>(white), rim * rim_light * lens.optics.w);
     return mix(original, vec4<f32>(lit, color.a), coverage);
+}
+
+@fragment fn liquid_glass(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+    return lens_color(uv, false);
+}
+
+@fragment fn scene_liquid_glass(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+    return lens_color(uv, true);
 }

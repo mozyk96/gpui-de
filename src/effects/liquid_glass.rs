@@ -5,7 +5,7 @@ use crate::shaders::{
 use anyhow::ensure;
 use gpui_kit::{Bounds, DevicePixels, Result};
 
-const SHADER: &str = include_str!("liquid_glass.wgsl");
+pub(super) const SHADER: &str = include_str!("liquid_glass.wgsl");
 const UNIFORM_SIZE: u64 = 64;
 
 /// Optical settings for [`LiquidGlass`].
@@ -33,6 +33,51 @@ impl Default for LiquidGlassStyle {
             highlight: 0.25,
             tint: [0.82, 0.88, 1., 0.07],
         }
+    }
+}
+
+impl LiquidGlassStyle {
+    pub(super) fn validate(self) -> Result<()> {
+        ensure!(
+            self.radius.is_finite()
+                && self.radius >= 0.
+                && self.blur.is_finite()
+                && self.blur >= 0.
+                && self.refraction.is_finite()
+                && (0. ..=1.).contains(&self.highlight)
+                && self.tint.iter().all(|channel| (0. ..=1.).contains(channel)),
+            "invalid liquid glass style"
+        );
+        Ok(())
+    }
+
+    pub(super) fn parameters(
+        self,
+        bounds: [f32; 4],
+        target: [f32; 2],
+        encode_tint: bool,
+    ) -> [[u8; 4]; 16] {
+        let [x, y, width, height] = bounds;
+        let [target_width, target_height] = target;
+        [
+            x,
+            y,
+            width,
+            height,
+            self.radius,
+            self.blur,
+            self.refraction,
+            self.highlight,
+            self.tint[0],
+            self.tint[1],
+            self.tint[2],
+            self.tint[3],
+            target_width,
+            target_height,
+            if encode_tint { 1. } else { 0. },
+            0.,
+        ]
+        .map(f32::to_le_bytes)
     }
 }
 
@@ -126,41 +171,18 @@ impl LiquidGlass {
             bounds.size.width.0 > 0 && bounds.size.height.0 > 0,
             "liquid glass bounds must have a positive width and height"
         );
-        ensure!(
-            style.radius.is_finite()
-                && style.radius >= 0.
-                && style.blur.is_finite()
-                && style.blur >= 0.
-                && style.refraction.is_finite()
-                && (0. ..=1.).contains(&style.highlight)
-                && style
-                    .tint
-                    .iter()
-                    .all(|channel| (0. ..=1.).contains(channel)),
-            "invalid liquid glass style"
-        );
-
+        style.validate()?;
         let (width, height) = output.dimensions();
-        // The shader reads four tightly packed vec4<f32> values.
-        let parameters = [
-            bounds.origin.x.0 as f32,
-            bounds.origin.y.0 as f32,
-            bounds.size.width.0 as f32,
-            bounds.size.height.0 as f32,
-            style.radius,
-            style.blur,
-            style.refraction,
-            style.highlight,
-            style.tint[0],
-            style.tint[1],
-            style.tint[2],
-            style.tint[3],
-            width as f32,
-            height as f32,
-            0.,
-            0.,
-        ]
-        .map(f32::to_le_bytes);
+        let parameters = style.parameters(
+            [
+                bounds.origin.x.0 as f32,
+                bounds.origin.y.0 as f32,
+                bounds.size.width.0 as f32,
+                bounds.size.height.0 as f32,
+            ],
+            [width as f32, height as f32],
+            false,
+        );
 
         let view = backdrop.view();
         if !self

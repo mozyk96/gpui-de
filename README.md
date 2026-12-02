@@ -105,8 +105,11 @@ binds wgpu resources, and composes passes offscreen. Use `PreviewProgram` to
 retain a drawable pipeline when an edit fails. On Linux and FreeBSD,
 `WindowPreview` presents the result in a GPUI element without CPU readback.
 On other native backends, capture the final target as a GPUI image.
-Inline scene effects that sample GPUI's own backdrop still require renderer
-integration.
+The patched GPUI-CE WGPU build on Linux and FreeBSD also provides
+`effects::SceneLiquidGlass` and `effects::paint_scene_backdrop`. These draw
+against the earlier content of the current GPUI layer. See
+[validation/README.md](validation/README.md) for the renderer build and the
+real-window validation fixture.
 
 ### Release binary size
 
@@ -140,6 +143,10 @@ surface creation, resize, and destruction, Activity lifecycle, touch, keyboard,
 and IME events through `app::android_host`; its Rustdoc gives the callback
 order and threading requirements. A runnable APK also needs the Android
 SDK/NDK, a Java host, and the JNI bindings.
+
+The [native validation workflows](validation/README.md) also include an
+independent, signed Android NativeActivity smoke-test APK and a Windows
+MSVC build that checks the generated Direct3D shader objects.
 
 ## License and attribution
 

@@ -1,0 +1,43 @@
+name: Native release validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-dxbc:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the release toolchain
+        run: rustup toolchain install 1.95.0 --profile minimal --target x86_64-pc-windows-msvc
+      - name: Build native DXBC and run tests
+        shell: pwsh
+        run: ./validation/windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gpui-de-windows-smoke
+          path: |
+            target/windows-validation/x86_64-pc-windows-msvc/release/examples/minimal.exe
+            target/windows-validation/x86_64-pc-windows-msvc/release/examples/shader_preview.exe
+          if-no-files-found: error
+
+  android-apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned build prerequisites
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android
+          sdkmanager 'ndk;28.2.13676358' 'build-tools;35.0.0' 'platforms;android-35'
+      - name: Build and verify the validation APK
+        env:
+          RUSTUP_TOOLCHAIN: 1.95.0
+        run: bash validation/android/build-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gpui-de-android-arm64-smoke
+          path: target/android-validation/gpui-de-validation.apk
+          if-no-files-found: error

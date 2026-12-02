@@ -21,7 +21,10 @@ release gates below remain open.
   `layer_shell_version` reported v5 on Plasma without creating a surface.
   `open_layer_window` checks for Layer Shell v4 before requesting on-demand
   keyboard input and installs a raw GPUI root for transparent surfaces.
-  Surface behavior on a live compositor is pending.
+  A separate nested KWin 6.8.3 validated a 1200×900 wallpaper, a 1200×32
+  panel, output selection and a Layer Shell OnDemand overlay receiving a
+  real keyboard event. The ordinary application regained keyboard input
+  after returning from the overlay.
 - Shortcuts: `src/desktop/global_shortcuts.rs` uses XDG Desktop Portal
   sessions on Linux, independently of the Wayland integration. Live binding
   and consent-dialog validation is pending.
@@ -52,6 +55,12 @@ release gates below remain open.
   the GPU binding while drawing repeated frames from the same input texture.
   Headless Vulkan tests passed two-pass composition, readback, and lens
   refraction with unchanged pixels outside the lens.
+  The [GPUI-CE WGPU patch](renderer/gpui-ce-wgpu-0.3.0.patch) now snapshots
+  the current scene layer on the GPU in draw order. `SceneLiquidGlass`
+  reuses GPU bindings while bounds, optics and backing texture are unchanged.
+  The live validation read BGRA `[52, 32, 175, 255]` outside the lens,
+  `[94, 132, 86, 255]` at the refracted and blurred edge, and
+  `[216, 224, 228, 255]` from the unchanged foreground drawn afterwards.
 - Reload: `src/file_watch.rs` watches the parent directory and reports native
   file events for shader and animation reload, including atomic editor saves.
   `PreviewProgram` validates editor text and compiles its replacement pipeline
@@ -64,6 +73,11 @@ release gates below remain open.
 - Android: `app::android_host` reuses GPUI-CE's Activity lifecycle bridge
   behind the `android-host` feature. `examples/android_host.rs` compiles
   the Rust UI entry point independently of APK packaging.
+  `examples/android_apk.rs` passed an ARM64 type-check. The native
+  Windows DXBC and Android APK workflows are documented in
+  [validation/README.md](validation/README.md) and use the tracked lockfile.
+  Native Windows compilation and Android APK linking, signing and device
+  execution remain unverified on the Linux host.
 - Linux verification: headless Vulkan tests cover preview composition, reload,
   presentation alpha and refraction; read-only Wayland and tray probes use the
   running Plasma session. The probes create no surfaces and register no tray host.
@@ -71,6 +85,11 @@ release gates below remain open.
   correct RGB frames before and after it. All 32 tests and 21 doctests passed
   on Linux, and Clippy passed for all targets and features on that host.
   Linux and Android Rustdoc passed with warnings and missing docs denied.
+- Interactive Linux verification: a real Kit window accepted pointer and
+  Tab/Space interaction. Its animation reached the endpoint and stopped,
+  and the displayed WGPU preview handled an invalid atomic edit followed by
+  a successful reload. The first-focus setup was added to the fixture so
+  its tab order works after changing between Wayland surfaces.
 - Compatibility: the unmodified `v0.1.0` counter example compiled in a
   separate consumer using 1.0.0 with its default features and fresh registry
   dependency resolution.
@@ -79,8 +98,7 @@ release gates below remain open.
   `cargo check --lib --examples` with `llvm-windres`, `llvm-dlltool`, and
   `GPUI_RENDER_ALLOW_MISSING_DXBC=1`. All-feature cross-checking stops at
   Tree-sitter's C build without the respective MinGW or Android NDK compiler.
-  The Windows override is only for type checking. `Cargo.lock` is generated
-  locally and ignored.
+  The Windows override is only for type checking.
 - Rust 1.95.0 checked the library and examples on Linux. The base-only and
   component-only feature selections passed Linux checks as well.
 - Linux release size: `cargo build --release --example minimal` with the
@@ -88,6 +106,15 @@ release gates below remain open.
   43,585,200 bytes with `objcopy --strip-all`. `nm -C` found no GPUI-DE
   shader or animation symbols in the example. The earlier `component`-only
   baseline was 58,439,496 bytes unstripped.
+- Patched Linux release measurements, nested KWin at 60 Hz: startup to
+  GPUI's first frame callback 1,016 ms, injected keyboard event to observed
+  callback marker 11.01 ms, handler to callback 9.70 ms. Across 121
+  animation intervals, p50 was 16.70 ms, p95 was 17.69 ms, and the maximum
+  was 18.74 ms. A five-second idle sample showed zero process CPU ticks and
+  zero reported GPU engine time, with 166,424 KiB RSS and 111,023 KiB PSS.
+  The patched `minimal` was 58,577,752 bytes (43,590,320 stripped);
+  `live_validation` was 59,856,800 bytes (44,490,288 stripped).
+  These are single-host observations; latency ends before display scanout.
 
 ## Design and upstream reuse
 
@@ -108,25 +135,24 @@ release gates below remain open.
 
 ## Remaining milestones
 
-1. **Widget coverage and API:** validate real keyboard focus, accessibility
-   bridges, styling precedence and widget behavior on each platform. The
+1. **Widget coverage and API:** validate platform accessibility bridges and
+   widget behavior beyond the Linux smoke test on each platform. The
    `component`-only default marks cover core controls; apps that use other
    Kit icons should keep the default `assets` feature or supply those icons.
-2. **Effects and shaders:** validate GPU previews in a live editor and on
-   Windows and Android. GPUI-CE 0.3 does not expose programmable scene passes
-   or backdrop textures to applications. Inline refraction, distortion and
-   custom scene shaders need an upstream hook or renderer integration.
-3. **Animation:** verify input timing and frame pacing in a real window.
-4. **Desktop:** extend the existing Linux Layer Shell, input-region and
-   fractional-scale backend. Verify roles, focus, monitor selection and VRR.
+2. **Effects and shaders:** the opt-in WGPU patch is validated on Linux.
+   Make the renderer extension available upstream to ordinary Cargo builds.
+   The Windows Direct3D and Android renderers do not have the scene hook;
+   verify their native preview backends and the FreeBSD WGPU path.
+3. **Animation:** measure physical input-to-display latency and test frame
+   pacing on physical high-refresh and variable-refresh outputs.
+4. **Desktop:** validate fractional scale, multiple outputs, and physical VRR.
    Verify portal shortcuts, standard workspaces and tray actions on
    compatible backends. Tray hosting requires an existing StatusNotifierWatcher.
    Keep COSMIC extensions separate; leave COSMIC Comp unchanged.
-5. **Performance and release:** measure desktop startup, idle memory, input
-   latency and frame pacing in a real window. Use a native Windows build
-   with real DXBC output and a linked Android APK on a device or emulator.
-   Interactive validation requires permission. Keep the Git tag and registry
-   publication pending until these release gates are closed.
+5. **Release:** run the native Windows workflow with real DXBC output and
+   the linked Android APK on a device or emulator. Keep the Git tag and
+   registry publication pending until the platform and renderer distribution
+   gates are closed.
 
 ## Local release artifact
 
