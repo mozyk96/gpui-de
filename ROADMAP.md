@@ -18,9 +18,14 @@ until implementation and validation are complete.
 - Motion: `src/animation/timeline.rs` adds a caller-driven playhead with
   editing and preview controls, reversible playback, and precomputed samples
   using Kit keyframe interpolation. `Glass` skips its filter at zero radius.
-- Verification: Linux baseline and updated `cargo test --locked` passed
-  without opening windows. `Cargo.lock` is generated locally and ignored by the
-  library. Test feature combinations and cross-target builds before release.
+- WGSL: `src/shaders.rs` and `src/shaders/file.rs` provide CPU-side validation,
+  diagnostics, resource reflection, and on-demand reload with the last valid
+  source retained. Naga is a dependency (MIT OR Apache-2.0); see `NOTICE`.
+- Verification: Linux unit tests, doctests and Rustdoc passed without opening
+  windows. Android `aarch64-linux-android` passed `cargo check --lib`. Windows
+  `x86_64-pc-windows-gnu` passed check-only using LLVM resource tools and
+  `GPUI_RENDER_ALLOW_MISSING_DXBC=1`; validate compiled DXBC and runtime on
+  Windows before release. `Cargo.lock` is generated locally and ignored.
 
 ## Design and upstream reuse
 
@@ -45,10 +50,11 @@ until implementation and validation are complete.
    without bundled SVGs, styling precedence, and platform-specific behavior.
    Fill confirmed gaps with native elements. Audit exported types, existing
    callers, and semver policy before freezing names. Do not add a gallery.
-2. **Effects and shaders:** trace backdrop capture and portable renderer hooks;
-   ship useful effects and a validated shader pipeline with file reload,
-   bindings, composition, retained last-good programs, and editor diagnostics
-   and preview. Cover software/headless GPU validation and per-backend limits.
+2. **Effects and shaders:** GPUI-CE 0.3 does not expose a programmable scene
+   pass. Determine the portable renderer hook or offscreen path first, then
+   implement uniform/texture binding, pass composition, effects, last-good
+   pipelines, file watching and editor preview rendering. Cover headless GPU
+   validation and per-backend limits.
 3. **Animation:** reuse Kit timing, easing, keyframes, interpolation, springs,
    transitions, and sequences. Build on the clock-independent playhead with
    GPUI scheduling, gesture/inertia integration, composition, file formats

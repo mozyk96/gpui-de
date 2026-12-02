@@ -4,3 +4,6 @@ Built on GPUI Community Edition, derived from Zed's GPUI, and the
 GPUI-CE fork of GPUI Kit / GPUI Component. These projects are licensed under
 Apache-2.0. Their respective copyright, license and third-party asset notices
 remain applicable.
+
+WGSL source validation uses Naga (part of wgpu), offered under the MIT or
+Apache-2.0 licenses: https://github.com/gfx-rs/wgpu/tree/trunk/naga

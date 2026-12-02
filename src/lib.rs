@@ -50,6 +50,7 @@ pub mod effects;
 #[cfg(feature = "component")]
 pub mod panel;
 pub mod prelude;
+pub mod shaders;
 #[cfg(feature = "component")]
 pub mod theme;
 #[cfg(feature = "component")]

@@ -11,6 +11,8 @@
 - Added clock-independent keyframe playback with seek, pause, reversal and
   precomputed samples.
 - Skip the backdrop filter for zero-radius glass surfaces.
+- Added CPU-side WGSL validation, editor diagnostics, resource inspection, and
+  file reload that preserves the last valid source on failure.
 
 ## 0.1.0
 

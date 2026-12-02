@@ -78,9 +78,14 @@ Backdrop blur samples previously drawn content **inside the window**, not
 arbitrary windows behind it. A transparent Linux window requests compositor
 blur, which depends on the compositor. Set `Glass::blur(px(0.))` for a
 translucent fallback. Liquid Glass is an appearance inspired by frosted glass,
-not a physical refraction effect. Custom WGSL and general GPU transforms are
-deferred; GPUI Fusion's renderer is a different GPUI implementation and is
-not linked. The size-based `grow_in` animation affects layout.
+not a physical refraction effect. The size-based `grow_in` animation affects
+layout.
+
+`shaders::ShaderSource` validates WGSL on the CPU and exposes diagnostics,
+entry points, resource bindings, and pipeline constants. Call
+`shaders::ShaderFile::reload` after a save or a watcher notification to update
+an editor preview source while retaining the last valid version on failure.
+Rendering custom WGSL inside GPUI windows still requires renderer integration.
 
 ## License and attribution
 

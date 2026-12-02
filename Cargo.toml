@@ -29,6 +29,10 @@ test-support = ["gpui-kit/test-support"]
 
 [dependencies]
 gpui-kit = { version = "0.3.0", package = "gpui_ce_kit", default-features = false }
+naga = { version = "29", default-features = false, features = ["wgsl-in"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [[example]]
 name = "minimal"
