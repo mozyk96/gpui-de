@@ -12,14 +12,16 @@ use std::{
 /// with [`Self::update`] for unsaved editor text, or with [`Self::reload`]
 /// after a filesystem notification.
 ///
-/// This uses inferred bind group layouts. When a change is accepted, build
-/// bind groups against the replacement pipeline before drawing. Editors
-/// with shared explicit layouts can use [`PreviewRenderer::compile_with_layout`].
+/// With inferred layouts, rebuild bind groups against the replacement pipeline
+/// after each accepted edit. Use [`Self::with_layout`] to keep existing bind
+/// groups across edits that use the same resource interface.
 #[derive(Debug)]
 pub struct PreviewProgram {
     source: ShaderSource,
     entry: String,
     pipeline: wgpu::RenderPipeline,
+    device: wgpu::Device,
+    layout: Option<wgpu::PipelineLayout>,
 }
 
 impl PreviewProgram {
@@ -29,16 +31,40 @@ impl PreviewProgram {
         text: &str,
         fragment_entry: impl Into<String>,
     ) -> Result<Self, PreviewProgramError> {
-        let entry = fragment_entry.into();
+        Self::build(renderer, text, fragment_entry.into(), None).await
+    }
+
+    /// Compile a program whose bind group layouts stay fixed across edits.
+    ///
+    /// The layout must belong to `renderer`. Updates that are incompatible
+    /// with the layout return an error and leave the previous pipeline intact.
+    /// After GPU device loss, build a new program with a layout on the new device.
+    pub async fn with_layout(
+        renderer: &PreviewRenderer,
+        text: &str,
+        fragment_entry: impl Into<String>,
+        layout: &wgpu::PipelineLayout,
+    ) -> Result<Self, PreviewProgramError> {
+        Self::build(renderer, text, fragment_entry.into(), Some(layout.clone())).await
+    }
+
+    async fn build(
+        renderer: &PreviewRenderer,
+        text: &str,
+        entry: String,
+        layout: Option<wgpu::PipelineLayout>,
+    ) -> Result<Self, PreviewProgramError> {
         let source = ShaderSource::parse(text).map_err(PreviewProgramError::Source)?;
         let pipeline = renderer
-            .compile(&source, &entry)
+            .compile_with_layout(&source, &entry, layout.as_ref(), Default::default())
             .await
             .map_err(PreviewProgramError::Pipeline)?;
         Ok(Self {
             source,
             entry,
             pipeline,
+            device: renderer.device().clone(),
+            layout,
         })
     }
 
@@ -52,7 +78,7 @@ impl PreviewProgram {
         &self.pipeline
     }
 
-    /// Validate and compile an edit, returning `false` if text and entry are unchanged.
+    /// Validate and compile an edit, returning `false` if text, entry and device are unchanged.
     ///
     /// Parsing and device pipeline compilation are both required before the
     /// update replaces the previous source and pipeline.
@@ -62,10 +88,13 @@ impl PreviewProgram {
         text: &str,
         fragment_entry: &str,
     ) -> Result<bool, PreviewProgramError> {
-        if self.source.wgsl() == text && self.entry == fragment_entry {
+        if self.source.wgsl() == text
+            && self.entry == fragment_entry
+            && renderer.device() == &self.device
+        {
             return Ok(false);
         }
-        *self = Self::new(renderer, text, fragment_entry).await?;
+        *self = Self::build(renderer, text, fragment_entry.into(), self.layout.clone()).await?;
         Ok(true)
     }
 
@@ -82,11 +111,8 @@ impl PreviewProgram {
             path: path.to_owned(),
             error,
         })?;
-        if self.source.wgsl() == text {
-            return Ok(false);
-        }
-        *self = Self::new(renderer, &text, self.entry.as_str()).await?;
-        Ok(true)
+        let entry = self.entry.clone();
+        self.update(renderer, &text, &entry).await
     }
 }
 
@@ -130,6 +156,8 @@ impl Error for PreviewProgramError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shaders::preview::PreviewBinding;
+    use wgpu::util::DeviceExt;
 
     #[test]
     #[ignore = "requires a native GPU adapter; does not create a window"]
@@ -164,6 +192,78 @@ mod tests {
                 renderer.snapshot(&mut target).await.unwrap().as_bytes(0),
                 Some([255, 0, 0, 255].as_slice())
             );
+        });
+    }
+
+    #[test]
+    #[ignore = "requires a native GPU adapter; does not create a window"]
+    fn accepts_edits_without_recreating_a_uniform_bind_group() {
+        pollster::block_on(async {
+            let renderer = PreviewRenderer::new().await.unwrap();
+            let device = renderer.device();
+            let group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: None,
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                }],
+            });
+            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: None,
+                bind_group_layouts: &[Some(&group_layout)],
+                immediate_size: 0,
+            });
+            let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: &[1_f32, 0., 0., 1.].map(f32::to_le_bytes).as_flattened(),
+                usage: wgpu::BufferUsages::UNIFORM,
+            });
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &group_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                }],
+            });
+            let shader = |swizzle| {
+                format!(
+                    "@group(0) @binding(0) var<uniform> tint: vec4<f32>;
+                     @fragment fn main() -> @location(0) vec4<f32> {{ return tint.{swizzle}; }}"
+                )
+            };
+            let mut program =
+                PreviewProgram::with_layout(&renderer, &shader("rgba"), "main", &layout)
+                    .await
+                    .unwrap();
+            let mut target = renderer.create_target(1, 1).await.unwrap();
+            for (swizzle, expected) in [("rgba", [0, 0, 255, 255]), ("bgra", [255, 0, 0, 255])] {
+                assert_eq!(
+                    program
+                        .update(&renderer, &shader(swizzle), "main")
+                        .await
+                        .unwrap(),
+                    swizzle == "bgra"
+                );
+                renderer
+                    .draw(
+                        program.pipeline(),
+                        &[PreviewBinding::new(0, &group)],
+                        &target,
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    renderer.snapshot(&mut target).await.unwrap().as_bytes(0),
+                    Some(expected.as_slice())
+                );
+            }
         });
     }
 }

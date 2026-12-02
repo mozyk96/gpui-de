@@ -39,12 +39,16 @@ until implementation and validation are complete.
   motion with explicit collision response. `FrameClock` schedules GPUI
   frames only while motion is active; `MotionGesture` transfers recent
   motion into inertia. Clips can be sampled at offsets on a shared timeline.
-  `Glass` skips its filter at zero radius.
+  `Timeline::sample_baked` interpolates precomputed samples in constant time.
+  A headless GPUI window test verifies that playback requests a frame
+  and stops at its endpoint.
 - WGSL: `src/shaders.rs` and `src/shaders/file.rs` provide CPU-side validation,
   diagnostics, resource reflection, and on-demand reload with the last valid
   source retained. `src/shaders/preview.rs` adds offscreen fragment pipelines,
   uniform and texture binding, composable targets and GPUI image capture.
   `src/effects/liquid_glass.rs` uses these APIs for a rounded refractive lens.
+  `Glass` skips its backdrop filter at zero radius. `LiquidGlass` reuses
+  the GPU binding while drawing repeated frames from the same input texture.
   Headless Vulkan tests passed two-pass composition, readback, and lens
   refraction with unchanged pixels outside the lens.
 - Reload: `src/file_watch.rs` watches the parent directory and reports native
@@ -54,6 +58,11 @@ until implementation and validation are complete.
   `WindowPreview` shares GPUI's WGPU device on Linux and FreeBSD and presents
   straight-alpha shader output as a premultiplied GPUI surface without CPU
   readback. A headless Vulkan test covers the presentation conversion.
+  Explicit pipeline layouts let hot reload preserve compatible bind groups.
+  `examples/shader_preview.rs` shows headless file reload and output.
+- Android: `app::android_host` reuses GPUI-CE's Activity lifecycle bridge
+  behind the `android-host` feature. `examples/android_host.rs` compiles
+  the Rust UI entry point independently of APK packaging.
 - Verification: Linux unit tests, doctests and Rustdoc passed without opening
   windows. Android `aarch64-linux-android` passed `cargo check --lib`. Windows
   `x86_64-pc-windows-gnu` passed check-only using LLVM resource tools and
@@ -96,8 +105,7 @@ until implementation and validation are complete.
    passes or backdrop textures to applications; inline refractive glass,
    distortion and custom scene shaders need an upstream hook or renderer
    integration. Test Windows and Android GPU preview backends.
-3. **Animation:** verify the integrated GPUI redraw loop and input timing in a
-   live window; deterministic tests cover the SDK clock's stop behavior.
+3. **Animation:** verify input timing and frame pacing in a real window.
 4. **Desktop:** extend the existing Linux Layer Shell, input-region and
    fractional-scale backend. Verify roles, focus, monitor selection and VRR.
    Verify portal shortcuts, standard workspaces and tray actions on

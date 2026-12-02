@@ -69,4 +69,7 @@ fn main() {
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
-fn main() {}
+fn main() -> std::process::ExitCode {
+    eprintln!("the minimal example uses desktop startup; on Android see examples/android_host.rs");
+    std::process::ExitCode::FAILURE
+}

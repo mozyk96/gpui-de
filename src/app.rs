@@ -1,4 +1,18 @@
 //! Application startup and window configuration.
+//!
+//! On Android, an Activity owns the native surface and GPUI runs on the host
+//! render thread. The `android-host` feature exposes GPUI-CE's Activity
+//! lifecycle bridge as `app::android_host`. A custom host can also provide
+//! its own platform with `Application::with_platform`.
+
+/// GPUI-CE's Android Activity and surface lifecycle bridge.
+///
+/// The Java Activity still supplies the surface, input and lifecycle
+/// callbacks described by this module. Register `on_open_window` before
+/// delivering the first surface; call [`initialize`] in the launch callback
+/// and [`open_window_with`] in `on_open_window`.
+#[cfg(all(target_os = "android", feature = "android-host"))]
+pub use gpui_mobile::android::host as android_host;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use gpui_kit::Application;
@@ -19,7 +33,7 @@ pub enum ColorMode {
     System,
 }
 
-/// Configuration for [`run`].
+/// Configuration for the desktop single-window runner.
 ///
 /// The defaults open a 1280x800 window titled `GPUI-DE`, centered on the
 /// primary display, following the system appearance.

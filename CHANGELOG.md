@@ -5,7 +5,7 @@
 - Present custom shader output in Linux and FreeBSD GPUI elements without
   GPU readback, with premultiplied alpha for compositing.
 - Drive timelines and inertia from GPUI render frames, compose clips on a
-  shared timeline, and transfer drag velocity into inertia.
+  shared timeline, sample baked tracks, and transfer drag velocity into inertia.
 - Supply geometric state and action marks for `component`-only builds.
 
 - Added `widgets` as a namespace for GPUI-CE Kit controls and layouts.
@@ -29,7 +29,11 @@
 - Added native offscreen WGSL previews with uniform and texture bindings,
   programmable passes, and GPUI image capture.
 - Added a Liquid Glass pass with refraction, blur, tint and rim lighting for
-  offscreen textures.
+  offscreen textures. Reuse bind groups across repeated frames and across
+  shader edits with a compatible explicit layout.
+- Added headless WGSL preview and hot reload example.
+- Added an optional Android Activity lifecycle bridge and a compilable Rust
+  example for a hosted Activity surface.
 - Added editable versioned JSON animation clips, preview, and reload.
 - Added native file-change notifications for shader and animation hot reload,
   including editor saves that replace a file.

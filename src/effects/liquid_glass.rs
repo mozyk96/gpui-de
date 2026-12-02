@@ -67,6 +67,7 @@ pub struct LiquidGlass {
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     uniform: wgpu::Buffer,
+    backdrop_binding: Option<(wgpu::TextureView, wgpu::BindGroup)>,
 }
 
 impl LiquidGlass {
@@ -95,6 +96,7 @@ impl LiquidGlass {
                     layout,
                     sampler,
                     uniform,
+                    backdrop_binding: None,
                 }
             })
             .await?)
@@ -106,7 +108,8 @@ impl LiquidGlass {
     /// Input and output must be different targets of the same dimensions,
     /// created by the renderer used in [`Self::new`]. Outside the lens the
     /// pass preserves the backdrop. Resources can be reused when the lens is
-    /// resized, recolored, or animated.
+    /// resized, recolored, or animated. This retains the last input texture
+    /// for use in subsequent draws until the input changes or the lens is dropped.
     pub async fn draw(
         &mut self,
         renderer: &PreviewRenderer,
@@ -159,36 +162,48 @@ impl LiquidGlass {
         ]
         .map(f32::to_le_bytes);
 
-        let group = renderer
+        let view = backdrop.view();
+        if !self
+            .backdrop_binding
+            .as_ref()
+            .is_some_and(|(bound_view, _)| bound_view == view)
+        {
+            let group = renderer
+                .checked(|| {
+                    renderer
+                        .device()
+                        .create_bind_group(&wgpu::BindGroupDescriptor {
+                            label: Some("GPUI-DE liquid glass resources"),
+                            layout: &self.layout,
+                            entries: &[
+                                wgpu::BindGroupEntry {
+                                    binding: 0,
+                                    resource: wgpu::BindingResource::TextureView(view),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 1,
+                                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 2,
+                                    resource: self.uniform.as_entire_binding(),
+                                },
+                            ],
+                        })
+                })
+                .await?;
+            self.backdrop_binding = Some((view.clone(), group));
+        }
+        let (_, group) = self.backdrop_binding.as_ref().expect("backdrop bound");
+        renderer
             .checked(|| {
-                let group = renderer
-                    .device()
-                    .create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("GPUI-DE liquid glass resources"),
-                        layout: &self.layout,
-                        entries: &[
-                            wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: wgpu::BindingResource::TextureView(backdrop.view()),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 1,
-                                resource: wgpu::BindingResource::Sampler(&self.sampler),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 2,
-                                resource: self.uniform.as_entire_binding(),
-                            },
-                        ],
-                    });
                 renderer
                     .queue()
                     .write_buffer(&self.uniform, 0, parameters.as_flattened());
-                group
             })
             .await?;
         renderer
-            .draw(&self.pipeline, &[PreviewBinding::new(0, &group)], output)
+            .draw(&self.pipeline, &[PreviewBinding::new(0, group)], output)
             .await?;
         Ok(())
     }
@@ -227,26 +242,34 @@ mod tests {
                 point(DevicePixels(4), DevicePixels(2)),
                 size(DevicePixels(8), DevicePixels(4)),
             );
+            let style = LiquidGlassStyle {
+                radius: 0.,
+                blur: 0.,
+                refraction: 7.,
+                highlight: 0.,
+                tint: [0.; 4],
+            };
             glass
-                .draw(
-                    &renderer,
-                    &backdrop,
-                    &output,
-                    bounds,
-                    LiquidGlassStyle {
-                        radius: 0.,
-                        blur: 0.,
-                        refraction: 7.,
-                        highlight: 0.,
-                        tint: [0.; 4],
-                    },
-                )
+                .draw(&renderer, &backdrop, &output, bounds, style)
                 .await
                 .unwrap();
+            let first_group = glass.backdrop_binding.as_ref().unwrap().1.clone();
+            glass
+                .draw(&renderer, &backdrop, &output, bounds, style)
+                .await
+                .unwrap();
+            assert_eq!(glass.backdrop_binding.as_ref().unwrap().1, first_group);
             let image = renderer.snapshot(&mut output).await.unwrap();
             let row = &image.as_bytes(0).unwrap()[3 * 16 * 4..4 * 16 * 4];
             assert_eq!(&row[3 * 4..4 * 4], &[0, 0, 255, 255]);
             assert_eq!(&row[4 * 4..5 * 4], &[0, 255, 0, 255]);
+
+            let replacement = renderer.create_target(16, 8).await.unwrap();
+            glass
+                .draw(&renderer, &replacement, &output, bounds, style)
+                .await
+                .unwrap();
+            assert_ne!(glass.backdrop_binding.as_ref().unwrap().1, first_group);
         });
     }
 }

@@ -35,7 +35,11 @@ Run the examples from the repository:
 
 ```sh
 cargo run --example minimal
+cargo run --example shader_preview -- examples/gradient.wgsl > gradient.ppm
 ```
+
+The shader example runs without a window. Pass `--watch` to append a PPM
+frame after each accepted save; compilation errors are printed to stderr.
 
 ## API
 
@@ -43,7 +47,8 @@ cargo run --example minimal
   For a custom lifecycle, use `application().run(...)` with `initialize`.
   `open_window` accepts `LaunchOptions`; `open_window_with` accepts native
   `WindowOptions`. Both return GPUI's `Result` with the window and view handles.
-  Android hosts supply their own GPUI backend with
+  On Android, use `app::android_host` with the `android-host` feature to
+  embed GPUI in an Activity, or supply a backend using
   `Application::with_platform` before calling `initialize`.
 - `widgets` exposes Kit controls, menus, dialogs, inputs, lists, tables,
   navigation, charts, and layouts. Configure the widget with its builders
@@ -116,6 +121,23 @@ GPUI-DE is preparing its 1.0 API. The existing `gpui`, `base`, and `prelude`
 paths remain supported alongside the SDK modules. After 1.0, public API and
 re-exported types follow Rust semver; upstream upgrades that break existing
 callers require a GPUI-DE major release.
+
+### Android Activity integration
+
+[`examples/android_host.rs`](examples/android_host.rs) registers a Kit
+window for each hosted surface and initializes the SDK on GPUI's render
+thread. Compile it with:
+
+```sh
+cargo check --target aarch64-linux-android --features android-host --example android_host
+```
+
+In an Android app, compile the Rust UI into your native library and call
+its startup from the JNI bridge after registering the Activity. Forward
+surface creation, resize, and destruction, Activity lifecycle, touch, keyboard,
+and IME events through `app::android_host`; its Rustdoc gives the callback
+order and threading requirements. A runnable APK also needs the Android
+SDK/NDK, a Java host, and the JNI bindings.
 
 ## License and attribution
 

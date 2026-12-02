@@ -5,6 +5,20 @@ use std::time::{Duration, Instant};
 ///
 /// Record samples in the same units as the animated value, for example
 /// logical pixels. Use two trackers for a two-dimensional gesture.
+///
+/// ```
+/// use gpui_de::animation::{InertiaConfig, MotionGesture};
+/// use std::time::{Duration, Instant};
+///
+/// let start = Instant::now();
+/// let mut gesture = MotionGesture::new(80., start)?;
+/// let sample = start + Duration::from_millis(20);
+/// gesture.record(84., sample);
+/// let mut inertia = gesture.release(sample, Duration::from_millis(100), InertiaConfig::default())?;
+/// inertia.advance(Duration::from_millis(16));
+/// assert!(inertia.sample().position > 84.);
+/// # Ok::<(), gpui_de::animation::InertiaError>(())
+/// ```
 #[derive(Debug)]
 pub struct MotionGesture {
     origin: f64,

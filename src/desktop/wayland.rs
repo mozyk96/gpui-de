@@ -88,6 +88,28 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for RegistryProbe {
 /// The builder returns the raw GPUI root, including its background and alpha.
 /// For a pointer-transparent wallpaper, call `window.set_input_region(Some(&[]))`
 /// in the builder. Set `options.display_id` before opening to select an output.
+///
+/// ```no_run
+/// use gpui_de::{ColorMode, application, initialize};
+/// use gpui_de::desktop::wayland::{open_layer_window, wallpaper_options};
+/// use gpui_de::prelude::*;
+///
+/// struct Wallpaper;
+/// impl Render for Wallpaper {
+///     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+///         div().size_full().bg(rgb(0x162036))
+///     }
+/// }
+///
+/// application().run(|cx| {
+///     initialize(cx, ColorMode::System);
+///     open_layer_window(wallpaper_options("example-wallpaper"), cx, |window, cx| {
+///         window.set_input_region(Some(&[]));
+///         cx.new(|_| Wallpaper)
+///     })
+///     .expect("open a Wayland wallpaper");
+/// });
+/// ```
 pub fn open_layer_window<V: Render>(
     options: WindowOptions,
     cx: &mut App,

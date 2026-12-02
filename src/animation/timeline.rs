@@ -113,15 +113,34 @@ impl Timeline {
 
     /// The playhead's normalized position in the range `0.0..=1.0`.
     pub fn progress(&self) -> f32 {
+        self.normalized_position() as f32
+    }
+
+    fn normalized_position(&self) -> f64 {
         if self.duration.is_zero() {
             return 1.;
         }
-        (self.position.as_secs_f64() / self.duration.as_secs_f64()) as f32
+        self.position.as_secs_f64() / self.duration.as_secs_f64()
     }
 
     /// Sample a keyframe track at the current position without advancing time.
     pub fn sample<T: Interpolate>(&self, track: &Keyframes<T>) -> T {
         track.sample(self.progress())
+    }
+
+    /// Sample evenly spaced values, interpolating between adjacent samples.
+    ///
+    /// Use with [`bake_keyframes`] when a track's easing is expensive to
+    /// evaluate per frame. This returns `None` for an empty slice. A single
+    /// sample is constant throughout playback.
+    pub fn sample_baked<T: Interpolate>(&self, samples: &[T]) -> Option<T> {
+        let last = samples.len().checked_sub(1)?;
+        let index = self.normalized_position() * last as f64;
+        let lower = (index as usize).min(last);
+        match samples.get(lower + 1) {
+            Some(next) => Some(samples[lower].interpolate(next, index.fract() as f32)),
+            None => Some(samples[lower].clone()),
+        }
     }
 }
 
@@ -131,6 +150,19 @@ impl Timeline {
 /// sequence contains both endpoints and has `intervals + 1` values. This
 /// explicitly allocates the full sequence; use live sampling for long
 /// timelines or when the track changes every frame.
+///
+/// ```
+/// use gpui_de::animation::{Timeline, bake_keyframes, motion::{Keyframe, Keyframes}};
+/// use std::num::NonZeroU32;
+/// use std::time::Duration;
+///
+/// let track = Keyframes::try_new([Keyframe::new(0., 12_f32), Keyframe::new(1., 20.)]).unwrap();
+/// let samples = bake_keyframes(&track, NonZeroU32::new(4).unwrap());
+/// assert_eq!(samples, [12., 14., 16., 18., 20.]);
+/// let mut timeline = Timeline::new(Duration::from_secs(1));
+/// timeline.seek(Duration::from_millis(125));
+/// assert_eq!(timeline.sample_baked(&samples), Some(13.));
+/// ```
 pub fn bake_keyframes<T: Interpolate>(track: &Keyframes<T>, intervals: NonZeroU32) -> Vec<T> {
     let intervals = intervals.get();
     (0..=intervals)
