@@ -37,8 +37,9 @@ use wayland_protocols::{
 use wayland_protocols_plasma::blur::client::org_kde_kwin_blur;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 
-use crate::linux::wayland::{display::WaylandDisplay, serial::SerialKind};
-use crate::linux::{Globals, Output, WaylandClientStatePtr, get_window};
+use crate::native::platform::linux::wayland::{display::WaylandDisplay, serial::SerialKind};
+use crate::native::platform::linux::{Globals, Output, WaylandClientStatePtr, get_window};
+use crate::native::renderer::{CompositorGpuHint, WgpuRenderer, WgpuSurfaceConfig, wgpu};
 use gpui::{
     AnyWindowHandle, Bounds, Capslock, Decorations, DevicePixels, ExternalDragPayload,
     FrameRequestSource, GpuSpecs, Modifiers, Pixels, PlatformAtlas, PlatformDisplay,
@@ -50,7 +51,6 @@ use gpui::{
     popup::PopupOptions,
     px, size,
 };
-use gpui_wgpu::{CompositorGpuHint, WgpuRenderer, WgpuSurfaceConfig, wgpu};
 
 #[derive(Default)]
 pub(crate) struct Callbacks {
@@ -571,9 +571,9 @@ impl WaylandWindowState {
         viewport: Option<wp_viewport::WpViewport>,
         client: WaylandClientStatePtr,
         globals: Globals,
-        gpu_context: gpui_wgpu::GpuContext,
+        gpu_context: crate::native::renderer::GpuContext,
         compositor_gpu: Option<CompositorGpuHint>,
-        gpu_requirements: Option<gpui_wgpu::WgpuDeviceRequirements>,
+        gpu_requirements: Option<crate::native::renderer::WgpuDeviceRequirements>,
         options: WindowParams,
         parent: Option<WaylandWindowStatePtr>,
     ) -> anyhow::Result<Self> {
@@ -895,9 +895,9 @@ impl WaylandWindow {
     pub fn new(
         handle: AnyWindowHandle,
         globals: Globals,
-        gpu_context: gpui_wgpu::GpuContext,
+        gpu_context: crate::native::renderer::GpuContext,
         compositor_gpu: Option<CompositorGpuHint>,
-        gpu_requirements: Option<gpui_wgpu::WgpuDeviceRequirements>,
+        gpu_requirements: Option<crate::native::renderer::WgpuDeviceRequirements>,
         client: WaylandClientStatePtr,
         params: WindowParams,
         appearance: WindowAppearance,

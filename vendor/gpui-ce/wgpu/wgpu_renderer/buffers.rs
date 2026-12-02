@@ -10,7 +10,7 @@ use std::{
     ops::Range,
 };
 
-use crate::{RendererTier, WgpuTextureIdentity};
+use crate::native::renderer::{RendererTier, WgpuTextureIdentity};
 
 use super::pipelines::{InstanceBindingSource, WgpuBindGroupLayouts};
 

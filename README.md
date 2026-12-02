@@ -105,11 +105,20 @@ binds wgpu resources, and composes passes offscreen. Use `PreviewProgram` to
 retain a drawable pipeline when an edit fails. On Linux and FreeBSD,
 `WindowPreview` presents the result in a GPUI element without CPU readback.
 On other native backends, capture the final target as a GPUI image.
-The patched GPUI-CE WGPU build on Linux and FreeBSD also provides
-`effects::SceneLiquidGlass` and `effects::paint_scene_backdrop`. These draw
-against the earlier content of the current GPUI layer. See
+On Linux and FreeBSD, `gpui_de::application` and `gpui_de::run` select
+GPUI-DE's WGPU backend. Use `effects::SceneLiquidGlass` in a GPUI canvas
+paint callback to draw a lens over earlier content in the same layer, or use
+`effects::paint_scene_backdrop` for a custom shader pass. No additional
+Cargo configuration is required. The upstream `gpui_de::gpui::application`
+remains available for applications that use the upstream platform directly;
+scene backdrop passes return an error on those windows. See
 [validation/README.md](validation/README.md) for the renderer build and the
 real-window validation fixture.
+
+On GPUI-DE windows, `Window::gpu_context()` still supplies the shared WGPU
+device and queue, which `PreviewRenderer::from_window` uses. Applications
+that downcast `Window::gpu_context_info()` to the upstream renderer's
+concrete handle type should use the upstream application constructor.
 
 ### Release binary size
 

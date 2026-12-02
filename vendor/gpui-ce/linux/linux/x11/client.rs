@@ -48,7 +48,7 @@ use super::{
     pressed_button_from_mask, xcb_flush,
 };
 
-use crate::linux::{
+use crate::native::platform::linux::{
     DEFAULT_CURSOR_ICON_NAME, capslock_from_xkb, cursor_style_to_icon_names, get_xkb_compose_state,
     is_within_click_distance, keystroke_from_xkb, keystroke_underlying_dead_key,
     log_cursor_icon_warning, modifiers_from_xkb, new_xkb_context, open_uri_internal,
@@ -56,8 +56,11 @@ use crate::linux::{
     reveal_path_internal,
     xdg_desktop_portal::{Event as XDPEvent, XDPEventSource},
 };
-use crate::linux::{LinuxCommon, LinuxKeyboardLayout, X11Window, modifiers_from_xinput_info};
+use crate::native::platform::linux::{
+    LinuxCommon, LinuxKeyboardLayout, X11Window, modifiers_from_xinput_info,
+};
 
+use crate::native::renderer::{CompositorGpuHint, GpuContext};
 use gpui::{
     AnyWindowHandle, Bounds, ClipboardItem, CursorStyle, FileDropEvent, FrameRequestSource,
     Keystroke, Modifiers, ModifiersChangedEvent, MouseButton, Pixels, PlatformDisplay,
@@ -65,7 +68,6 @@ use gpui::{
     RequestFrameOptions, ScrollDelta, Size, TouchPhase, WindowButtonLayout, WindowParams,
     WindowVisibility, point, px,
 };
-use gpui_wgpu::{CompositorGpuHint, GpuContext};
 
 /// Value for DeviceId parameters which selects all devices.
 pub(crate) const XINPUT_ALL_DEVICES: xinput::DeviceId = 0;
@@ -197,7 +199,7 @@ pub struct X11ClientState {
 
     pub(crate) gpu_context: GpuContext,
     pub(crate) compositor_gpu: Option<CompositorGpuHint>,
-    pub(crate) gpu_requirements: Option<gpui_wgpu::WgpuDeviceRequirements>,
+    pub(crate) gpu_requirements: Option<crate::native::renderer::WgpuDeviceRequirements>,
 
     pub(crate) scale_factor: f32,
 
@@ -1671,7 +1673,8 @@ impl X11Client {
     }
 
     pub(crate) fn set_gpu_requirements(&self, requirements: Box<dyn std::any::Any>) {
-        if let Ok(reqs) = requirements.downcast::<gpui_wgpu::WgpuDeviceRequirements>() {
+        if let Ok(reqs) = requirements.downcast::<crate::native::renderer::WgpuDeviceRequirements>()
+        {
             self.0.borrow_mut().gpu_requirements = Some(*reqs);
         } else {
             log::warn!("set_gpu_requirements: unexpected type, expected WgpuDeviceRequirements");
@@ -2280,7 +2283,7 @@ fn detect_compositor_gpu(
     let path = format!("/proc/self/fd/{}", fd.as_raw_fd());
     let metadata = std::fs::metadata(&path).ok()?;
 
-    crate::linux::compositor_gpu_hint_from_dev_t(metadata.rdev())
+    crate::native::platform::linux::compositor_gpu_hint_from_dev_t(metadata.rdev())
 }
 
 fn check_compositor_present(xcb_connection: &XCBConnection, root: xproto::Window) -> bool {
@@ -2604,7 +2607,7 @@ fn make_scroll_wheel_event(
 
 fn create_invisible_cursor(
     connection: &XCBConnection,
-) -> anyhow::Result<crate::linux::x11::client::xproto::Cursor> {
+) -> anyhow::Result<crate::native::platform::linux::x11::client::xproto::Cursor> {
     let empty_pixmap = connection.generate_id()?;
     let root = connection.setup().roots[0].root;
     connection.create_pixmap(1, empty_pixmap, root, 1, 1)?;

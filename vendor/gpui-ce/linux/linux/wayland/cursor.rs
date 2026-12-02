@@ -1,5 +1,5 @@
-use crate::linux::Globals;
-use crate::linux::{DEFAULT_CURSOR_ICON_NAME, log_cursor_icon_warning};
+use crate::native::platform::linux::Globals;
+use crate::native::platform::linux::{DEFAULT_CURSOR_ICON_NAME, log_cursor_icon_warning};
 use anyhow::{Context as _, anyhow};
 use gpui_util::ResultExt;
 

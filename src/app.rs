@@ -158,10 +158,17 @@ impl LaunchOptions {
 /// source with `Application::with_assets` to supply your own assets.
 /// Call [`initialize`] inside `Application::run`.
 ///
+/// On Linux and FreeBSD this selects GPUI-DE's WGPU backend, which supports
+/// in-scene backdrop effects. [`crate::gpui::application`] remains available
+/// to applications that need the upstream platform.
+///
 /// On Android and iOS, construct the application with
 /// `Application::with_platform` and the host's platform backend instead.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn application() -> Application {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    let app = Application::with_platform(crate::native::platform::current_platform(false));
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     let app = gpui_kit::application();
     #[cfg(feature = "assets")]
     let app = app.with_assets(gpui_kit::assets::Assets);

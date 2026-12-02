@@ -15,7 +15,7 @@ use super::{
     NativeBackend, NativeSurfaceTarget, SoftwareAdapterPolicy, WgpuAtlas, WgpuContext,
     create_surface,
 };
-use crate::{WgpuRenderer, WgpuSurfaceConfig};
+use crate::native::renderer::{WgpuRenderer, WgpuSurfaceConfig};
 
 #[derive(Default)]
 struct WindowState {

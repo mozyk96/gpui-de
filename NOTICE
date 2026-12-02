@@ -5,6 +5,10 @@ GPUI-CE fork of GPUI Kit / GPUI Component. These projects are licensed under
 Apache-2.0. Their respective copyright, license and third-party asset notices
 remain applicable.
 
+This package contains portions of GPUI Community Edition's Linux and WGPU
+backends. Source provenance and their Apache-2.0 license are provided in
+vendor/gpui-ce.
+
 WGSL validation and offscreen rendering use Naga and wgpu, offered under the
 MIT or Apache-2.0 licenses: https://github.com/gfx-rs/wgpu
 

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui::{DevicePixels, Scene, Size};
 
-use crate::{WgpuAtlas, WgpuContext};
+use crate::native::renderer::{WgpuAtlas, WgpuContext};
 
 use super::{WgpuRenderer, WgpuSurfaceConfig};
 

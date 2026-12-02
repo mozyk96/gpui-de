@@ -2,8 +2,9 @@
 
 ## 1.0.0 (unreleased)
 
-- Add a GPUI-CE WGPU renderer patch for programmable layer backdrop passes
-  and in-scene Liquid Glass, with a real nested Wayland validation fixture.
+- Include the GPUI-CE WGPU backend for programmable layer backdrop passes
+  and in-scene Liquid Glass in the standard Linux and FreeBSD build, with a
+  real nested Wayland validation fixture.
 - Add reproducible Windows DXBC and Android NativeActivity APK build
   workflows for native validation.
 - Present custom shader output in Linux and FreeBSD GPUI elements without

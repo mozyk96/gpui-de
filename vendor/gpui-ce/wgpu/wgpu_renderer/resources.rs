@@ -3,7 +3,7 @@ use std::{cell::RefCell, num::NonZeroU64, sync::Arc};
 use collections::FxHashMap;
 use gpui::ScenePlanRequirements;
 
-use crate::WgpuContext;
+use crate::native::renderer::WgpuContext;
 use gpui_render::blur::downsampled_dimension;
 use gpui_render::shaders::{
     blur::BlurUniforms,
@@ -27,7 +27,7 @@ const INITIAL_SURFACE_UNIFORM_CAPACITY: u64 = 8;
 pub(super) struct WgpuResources {
     pub(super) device: Arc<wgpu::Device>,
     pub(super) queue: Arc<wgpu::Queue>,
-    pub(super) renderer_tier: crate::RendererTier,
+    pub(super) renderer_tier: crate::native::renderer::RendererTier,
     pub(super) surface: Option<wgpu::Surface<'static>>,
     pub(super) pipelines: WgpuPipelines,
     pub(super) bind_group_layouts: WgpuBindGroupLayouts,
@@ -272,7 +272,11 @@ impl WgpuRenderer {
         }
     }
 
-    pub(super) fn ensure_filter_textures(&mut self, requirements: &ScenePlanRequirements) {
+    pub(super) fn ensure_filter_textures(
+        &mut self,
+        requirements: &ScenePlanRequirements,
+        scene_backdrop: bool,
+    ) {
         let format = self.target.format();
         let width = self.target.width();
         let height = self.target.height();
@@ -297,8 +301,8 @@ impl WgpuRenderer {
             resources.blur_pong_view = Some(view);
         }
 
-        if requirements.backdrop_filter_count > 0
-            && requirements.isolated_target_count > 0
+        if (scene_backdrop
+            || (requirements.backdrop_filter_count > 0 && requirements.isolated_target_count > 0))
             && resources.backdrop_snapshot_texture.is_none()
         {
             let (texture, view) = sampled_render_texture(&resources.device, format, width, height);
@@ -370,7 +374,10 @@ fn sampled_render_texture(
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());

@@ -93,7 +93,7 @@ use super::{
     window::{ImeInput, WaylandWindowStatePtr},
 };
 
-use crate::linux::{
+use crate::native::platform::linux::{
     DOUBLE_CLICK_INTERVAL, LinuxCommon, LinuxKeyboardLayout, PIPE_READ_TIMEOUT, SCROLL_LINES,
     capslock_from_xkb, cursor_style_to_icon_names, get_xkb_compose_state, is_within_click_distance,
     keystroke_from_xkb, keystroke_underlying_dead_key, modifiers_from_xkb, new_xkb_context,
@@ -107,6 +107,7 @@ use crate::linux::{
     },
     xdg_desktop_portal::{Event as XDPEvent, XDPEventSource},
 };
+use crate::native::renderer::{CompositorGpuHint, GpuContext};
 use gpui::{
     AnyWindowHandle, Bounds, Capslock, CursorStyle, DevicePixels, ExternalDragPayload,
     FileDragPaths, FileDropEvent, ForegroundExecutor, GraphicalEnvironment, KeyDownEvent,
@@ -116,7 +117,6 @@ use gpui::{
     ScrollWheelEvent, SharedString, Size, TouchPhase, WindowButtonLayout, WindowKind, WindowParams,
     point, px, size,
 };
-use gpui_wgpu::{CompositorGpuHint, GpuContext};
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_dmabuf_feedback_v1, zwp_linux_dmabuf_v1,
 };
@@ -367,7 +367,7 @@ pub(crate) struct WaylandClientState {
     globals: Globals,
     pub gpu_context: GpuContext,
     pub compositor_gpu: Option<CompositorGpuHint>,
-    pub gpu_requirements: Option<gpui_wgpu::WgpuDeviceRequirements>,
+    pub gpu_requirements: Option<crate::native::renderer::WgpuDeviceRequirements>,
     wl_seat: wl_seat::WlSeat, // TODO: Multi seat support
     wl_pointer: Option<wl_pointer::WlPointer>,
     pinch_gesture: Option<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1>,
@@ -731,7 +731,7 @@ impl WaylandClientStatePtr {
             token.set_surface(surface);
             token.commit();
         } else {
-            crate::linux::character_palette::show_character_palette(
+            crate::native::platform::linux::character_palette::show_character_palette(
                 state.common.borrow().background_executor.clone(),
                 None,
             );
@@ -1298,7 +1298,8 @@ impl WaylandConnection {
     }
 
     pub(crate) fn set_gpu_requirements(&self, requirements: Box<dyn std::any::Any>) {
-        if let Ok(reqs) = requirements.downcast::<gpui_wgpu::WgpuDeviceRequirements>() {
+        if let Ok(reqs) = requirements.downcast::<crate::native::renderer::WgpuDeviceRequirements>()
+        {
             self.0.borrow_mut().gpu_requirements = Some(*reqs);
         } else {
             log::warn!("set_gpu_requirements: unexpected type, expected WgpuDeviceRequirements");
@@ -1627,7 +1628,7 @@ fn detect_compositor_gpu() -> Option<CompositorGpuHint> {
     feedback.destroy();
     dmabuf.destroy();
 
-    crate::linux::compositor_gpu_hint_from_dev_t(state.device?)
+    crate::native::platform::linux::compositor_gpu_hint_from_dev_t(state.device?)
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStatePtr {
@@ -2008,7 +2009,10 @@ impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for WaylandClie
                     reveal_path_internal(executor, path, Some(token), environment)
                 }
                 Some(PendingActivation::CharacterPalette) => {
-                    crate::linux::character_palette::show_character_palette(executor, Some(token))
+                    crate::native::platform::linux::character_palette::show_character_palette(
+                        executor,
+                        Some(token),
+                    )
                 }
                 Some(PendingActivation::Window(window)) => {
                     let Some(window) = get_window(&mut state, &window) else {

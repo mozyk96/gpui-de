@@ -1,3 +1,5 @@
+use crate::effects::SceneBackdropPass;
+
 use super::{
     WgpuRenderer, begin_color_render_pass,
     buffers::{InstanceTransport, InstanceUpload},
@@ -109,7 +111,7 @@ impl PreparedTargets {
             renderer.ensure_path_textures();
         }
         if requirements.planned.uses_offscreen_target {
-            renderer.ensure_filter_textures(&requirements.planned);
+            renderer.ensure_filter_textures(&requirements.planned, requirements.scene_backdrop);
         }
         write_shader_globals(renderer);
 
@@ -255,6 +257,7 @@ fn write_shader_globals(renderer: &mut WgpuRenderer) {
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct FrameRequirements {
+    scene_backdrop: bool,
     storage_bytes: u64,
     /// Instance batches this frame; one downlevel range-uniform slot per batch.
     instance_batches: u64,
@@ -264,7 +267,12 @@ pub(super) struct FrameRequirements {
 
 impl FrameRequirements {
     pub(super) fn for_scene(scene: &Scene, transport: InstanceTransport) -> Self {
-        let planned = scene.render_plan().requirements();
+        let mut planned = *scene.render_plan().requirements();
+        let scene_backdrop = scene
+            .surfaces
+            .iter()
+            .any(|surface| backdrop_pass(surface).is_some());
+        planned.uses_offscreen_target |= scene_backdrop;
         let mut storage_bytes = 0_u64;
         let mut instance_batches = 0_u64;
         let mut reserve = |element_size: usize, count: usize| {
@@ -319,6 +327,7 @@ impl FrameRequirements {
         debug_assert_eq!(instance_batches as usize, planned.instance_batch_count);
 
         Self {
+            scene_backdrop,
             storage_bytes,
             instance_batches,
             uniforms: FrameUniformRequirements {
@@ -332,9 +341,16 @@ impl FrameRequirements {
                     },
                 surface_count: planned.surface_count as u64,
             },
-            planned: *planned,
+            planned,
         }
     }
+}
+
+fn backdrop_pass(surface: &gpui::PaintSurface) -> Option<&SceneBackdropPass> {
+    if let gpui::SurfaceSource::Texture { texture, .. } = &surface.source {
+        return texture.downcast_ref();
+    }
+    None
 }
 
 struct FrameEncoder<'a> {
@@ -477,6 +493,45 @@ impl<'a> FrameEncoder<'a> {
                         self.targets.current(),
                         wgpu::LoadOp::Load,
                     );
+                }
+                RenderCommand::Batch(PrimitiveBatch::Surfaces(range))
+                    if self.scene.surfaces[range.clone()]
+                        .iter()
+                        .any(|surface| backdrop_pass(surface).is_some()) =>
+                {
+                    for surface in &self.scene.surfaces[range.clone()] {
+                        let Some(effect) = backdrop_pass(surface) else {
+                            self.renderer
+                                .draw_surfaces(std::slice::from_ref(surface), &mut pass)?;
+                            continue;
+                        };
+                        drop(pass);
+                        let resources = self.renderer.resources();
+                        let target = self.targets.current();
+                        let snapshot = resources
+                            .backdrop_snapshot_view
+                            .as_ref()
+                            .expect("scene backdrop was prepared");
+                        self.encoder.copy_texture_to_texture(
+                            target.texture().as_image_copy(),
+                            snapshot.texture().as_image_copy(),
+                            target.texture().size(),
+                        );
+                        (effect.0)(
+                            &resources.device,
+                            &mut self.encoder,
+                            snapshot,
+                            target,
+                            surface,
+                        );
+                        pass = begin_scene_render_pass(
+                            self.renderer,
+                            &mut self.encoder,
+                            "after_scene_backdrop",
+                            target,
+                            wgpu::LoadOp::Load,
+                        );
+                    }
                 }
                 RenderCommand::Batch(PrimitiveBatch::FilterBoundary(_)) => {
                     unreachable!("filter boundaries must be compiled into render commands")

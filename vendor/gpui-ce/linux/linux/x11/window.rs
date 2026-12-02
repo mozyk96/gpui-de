@@ -1,7 +1,8 @@
 use anyhow::{Context as _, anyhow};
 use x11rb::connection::RequestConnection;
 
-use crate::linux::X11ClientStatePtr;
+use crate::native::platform::linux::X11ClientStatePtr;
+use crate::native::renderer::{CompositorGpuHint, WgpuRenderer, WgpuSurfaceConfig};
 use gpui::{
     AnyWindowHandle, Bounds, Decorations, DevicePixels, ForegroundExecutor, GpuSpecs, Modifiers,
     Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow,
@@ -10,7 +11,6 @@ use gpui::{
     WindowDecorations, WindowKind, WindowParams, WindowVisibility, popup::PopupNotSupportedError,
     px,
 };
-use gpui_wgpu::{CompositorGpuHint, WgpuRenderer, WgpuSurfaceConfig};
 
 use collections::FxHashSet;
 use gpui_util::{ResultExt, maybe};
@@ -461,9 +461,9 @@ impl X11WindowState {
         handle: AnyWindowHandle,
         client: X11ClientStatePtr,
         executor: ForegroundExecutor,
-        gpu_context: gpui_wgpu::GpuContext,
+        gpu_context: crate::native::renderer::GpuContext,
         compositor_gpu: Option<CompositorGpuHint>,
-        gpu_requirements: Option<gpui_wgpu::WgpuDeviceRequirements>,
+        gpu_requirements: Option<crate::native::renderer::WgpuDeviceRequirements>,
         params: WindowParams,
         xcb: &Rc<XCBConnection>,
         client_side_decorations_supported: bool,
@@ -931,9 +931,9 @@ impl X11Window {
         handle: AnyWindowHandle,
         client: X11ClientStatePtr,
         executor: ForegroundExecutor,
-        gpu_context: gpui_wgpu::GpuContext,
+        gpu_context: crate::native::renderer::GpuContext,
         compositor_gpu: Option<CompositorGpuHint>,
-        gpu_requirements: Option<gpui_wgpu::WgpuDeviceRequirements>,
+        gpu_requirements: Option<crate::native::renderer::WgpuDeviceRequirements>,
         params: WindowParams,
         xcb: &Rc<XCBConnection>,
         client_side_decorations_supported: bool,
@@ -1539,7 +1539,7 @@ impl PlatformWindow for X11Window {
             .borrow()
             .background_executor
             .clone();
-        crate::linux::character_palette::show_character_palette(executor, None);
+        crate::native::platform::linux::character_palette::show_character_palette(executor, None);
     }
 
     fn prompt(

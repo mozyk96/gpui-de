@@ -5,8 +5,10 @@ use std::sync::Arc;
 use gpui::Scene;
 
 #[cfg(not(target_family = "wasm"))]
-use crate::{CompositorGpuHint, NativeBackend, SoftwareAdapterPolicy, WgpuDeviceRequirements};
-use crate::{WgpuAtlas, WgpuContext};
+use crate::native::renderer::{
+    CompositorGpuHint, NativeBackend, SoftwareAdapterPolicy, WgpuDeviceRequirements,
+};
+use crate::native::renderer::{WgpuAtlas, WgpuContext};
 
 #[cfg(not(target_family = "wasm"))]
 use super::GpuContext;

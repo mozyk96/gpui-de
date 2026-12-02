@@ -1,9 +1,11 @@
 use super::*;
 
-pub(in crate::wgpu_renderer) struct SurfaceCache;
+pub(in crate::native::renderer::wgpu_renderer) struct SurfaceCache;
 
 impl SurfaceCache {
-    pub(in crate::wgpu_renderer) fn new(_device: &wgpu::Device) -> anyhow::Result<Self> {
+    pub(in crate::native::renderer::wgpu_renderer) fn new(
+        _device: &wgpu::Device,
+    ) -> anyhow::Result<Self> {
         Ok(Self)
     }
 }

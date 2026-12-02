@@ -1,4 +1,4 @@
-use crate::{
+use crate::native::renderer::{
     CompositorGpuHint, DeviceErrorState, WgpuAtlas, WgpuContext, WgpuContextHandle,
     WgpuDeviceRequirements,
 };
@@ -8,7 +8,7 @@ use crate::{
     not(target_family = "wasm"),
     not(target_vendor = "apple")
 ))]
-use crate::{RendererTier, WgpuBackend};
+use crate::native::renderer::{RendererTier, WgpuBackend};
 use gpui::{DevicePixels, GpuSpecs, Scene, Size};
 
 #[cfg(test)]
@@ -249,9 +249,11 @@ impl WgpuRenderer {
                 self.target.format(),
                 self.adapter_info.clone(),
                 match self.adapter_info.backend {
-                    wgpu::Backend::BrowserWebGpu => crate::WgpuBackend::BrowserWebGpu,
-                    wgpu::Backend::Gl => crate::WgpuBackend::Gl,
-                    backend => crate::WgpuBackend::Native(backend),
+                    wgpu::Backend::BrowserWebGpu => {
+                        crate::native::renderer::WgpuBackend::BrowserWebGpu
+                    }
+                    wgpu::Backend::Gl => crate::native::renderer::WgpuBackend::Gl,
+                    backend => crate::native::renderer::WgpuBackend::Native(backend),
                 },
                 self.faults.device_lost.clone(),
             )
@@ -314,7 +316,7 @@ fn begin_color_render_pass<'encoder>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wgpu_renderer::filters::FrameUniformRequirements;
+    use crate::native::renderer::wgpu_renderer::filters::FrameUniformRequirements;
 
     // Native shader backends can differ slightly when quantizing transcendental math to UNORM8.
     #[cfg(all(feature = "test-support", not(target_family = "wasm")))]
@@ -925,7 +927,7 @@ mod tests {
         let mut renderers: Vec<Box<dyn gpui::PlatformHeadlessRenderer>> =
             vec![Box::new(WgpuHeadlessRenderer::new()?)];
 
-        if let Some(native) = gpui_platform::current_headless_renderer()? {
+        if let Some(native) = gpui_kit::platform::current_headless_renderer()? {
             renderers.push(native);
         }
 

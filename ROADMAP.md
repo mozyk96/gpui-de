@@ -56,9 +56,13 @@ release gates below remain open.
   the GPU binding while drawing repeated frames from the same input texture.
   Headless Vulkan tests passed two-pass composition, readback, and lens
   refraction with unchanged pixels outside the lens.
-  The [GPUI-CE WGPU patch](renderer/gpui-ce-wgpu-0.3.0.patch) now snapshots
-  the current scene layer on the GPU in draw order. `SceneLiquidGlass`
-  reuses GPU bindings while bounds, optics and backing texture are unchanged.
+  The [embedded GPUI-CE backend](vendor/gpui-ce/README.md) snapshots the
+  current scene layer on the GPU in draw order. Standard Linux and FreeBSD
+  builds of `gpui_de::application` and `run` select it automatically;
+  applications do not need a Cargo override, helper script, or custom cfg.
+  Stock GPUI windows reject scene passes without inserting a primitive.
+  `SceneLiquidGlass` reuses GPU bindings while bounds, optics and backing
+  texture are unchanged.
   The live validation read BGRA `[52, 32, 175, 255]` outside the lens,
   `[94, 132, 86, 255]` at the refracted and blurred edge, and
   `[216, 224, 228, 255]` from the unchanged foreground drawn afterwards.
@@ -140,10 +144,10 @@ release gates below remain open.
    widget behavior beyond the Linux smoke test on each platform. The
    `component`-only default marks cover core controls; apps that use other
    Kit icons should keep the default `assets` feature or supply those icons.
-2. **Effects and shaders:** the opt-in WGPU patch is validated on Linux.
-   Make the renderer extension available upstream to ordinary Cargo builds.
+2. **Effects and shaders:** the embedded WGPU backend is part of ordinary
+   Cargo builds. Verify runtime on FreeBSD.
    The Windows Direct3D and Android renderers do not have the scene hook;
-   verify their native preview backends and the FreeBSD WGPU path.
+   verify their native preview backends.
 3. **Animation:** measure physical input-to-display latency and test frame
    pacing on physical high-refresh and variable-refresh outputs.
 4. **Desktop:** validate fractional scale, multiple outputs, and physical VRR.
@@ -155,13 +159,13 @@ release gates below remain open.
    Keep COSMIC extensions separate; leave COSMIC Comp unchanged.
 5. **Release:** run the native Windows workflow with real DXBC output and
    the linked Android APK on a device or emulator. Keep the Git tag and
-   registry publication pending until the platform and renderer distribution
-   gates are closed.
+   registry publication pending until the platform validation gates are
+   closed.
 
 ## Local release artifact
 
-Run `cargo package --offline` from a clean checkout to build and verify
+Run `cargo package --locked --offline` from a clean checkout to build and verify
 `target/package/gpui-de-1.0.0.crate` using the cached dependency sources.
-The Cargo package contains the public examples, WGSL files, licenses,
-changelog, and this checkpoint. Package verification builds on the host
-platform; it does not exercise the platform release gates above.
+The Cargo package contains the embedded backend sources, public examples,
+WGSL files, licenses, changelog, and this checkpoint. Package verification
+builds on the host platform; it does not exercise the native release gates above.

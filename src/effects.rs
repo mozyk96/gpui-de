@@ -7,18 +7,14 @@ use gpui_kit::{Div, Hsla, Pixels, Styled, div, hsla, px};
 
 #[cfg(not(target_family = "wasm"))]
 mod liquid_glass;
-#[cfg(all(
-    gpui_de_scene_backdrop,
-    any(target_os = "linux", target_os = "freebsd")
-))]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod scene_backdrop;
 #[cfg(not(target_family = "wasm"))]
 pub use liquid_glass::{LiquidGlass, LiquidGlassStyle};
-#[cfg(all(
-    gpui_de_scene_backdrop,
-    any(target_os = "linux", target_os = "freebsd")
-))]
-pub use scene_backdrop::{SceneLiquidGlass, paint_scene_backdrop};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub(crate) use scene_backdrop::SceneBackdropPass;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub use scene_backdrop::{SceneBackdropError, SceneLiquidGlass, paint_scene_backdrop};
 
 /// Preset glass tint.
 #[derive(Clone, Copy, Debug, Default)]

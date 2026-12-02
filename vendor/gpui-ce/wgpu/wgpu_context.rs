@@ -481,19 +481,7 @@ fn create_render_target_texture(
     })
 }
 
-/// Extra wgpu features and limits that an application can request on top of
-/// gpui's baseline.  Pass an instance to the platform via
-/// [`gpui::App::set_gpu_requirements`] *before* opening any windows.
-#[derive(Clone, Debug, Default)]
-pub struct WgpuDeviceRequirements {
-    /// Additional [`wgpu::Features`] to enable.  These are OR-ed with gpui's
-    /// own required features.
-    pub features: wgpu::Features,
-    /// Additional [`wgpu::Limits`] to request.  Each field is merged by taking
-    /// `max(gpui_limit, app_limit)` for upper-bound limits and
-    /// `min(gpui_limit, app_limit)` for alignment/lower-bound limits.
-    pub limits: Option<wgpu::Limits>,
-}
+pub use upstream_wgpu::WgpuDeviceRequirements;
 
 impl WgpuContext {
     pub(crate) fn handle(&self, texture_format: wgpu::TextureFormat) -> WgpuContextHandle {

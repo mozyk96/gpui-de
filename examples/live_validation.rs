@@ -18,7 +18,6 @@ mod linux {
             checkbox::Checkbox,
         },
     };
-    #[cfg(gpui_de_scene_backdrop)]
     use std::sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -90,9 +89,7 @@ mod linux {
         target: PreviewTarget,
         presentation: WindowPreview,
         _watcher: FileWatch,
-        #[cfg(gpui_de_scene_backdrop)]
         lens: gpui_de::effects::SceneLiquidGlass,
-        #[cfg(gpui_de_scene_backdrop)]
         probe: BackdropProbe,
     }
 
@@ -151,9 +148,7 @@ mod linux {
                 target,
                 presentation,
                 _watcher: watcher,
-                #[cfg(gpui_de_scene_backdrop)]
                 lens: gpui_de::effects::SceneLiquidGlass::new(),
-                #[cfg(gpui_de_scene_backdrop)]
                 probe: BackdropProbe::new(cx),
             })
         }
@@ -220,7 +215,6 @@ mod linux {
                         .right_0()
                         .bg(rgb(0x39a66c)),
                 );
-            #[cfg(gpui_de_scene_backdrop)]
             let optics = {
                 let lens = self.lens.clone();
                 let probe = self.probe.clone();
@@ -325,7 +319,6 @@ mod linux {
         }
     }
 
-    #[cfg(gpui_de_scene_backdrop)]
     #[derive(Clone)]
     struct BackdropProbe {
         queued: Arc<AtomicBool>,
@@ -336,7 +329,6 @@ mod linux {
         )>,
     }
 
-    #[cfg(gpui_de_scene_backdrop)]
     impl BackdropProbe {
         fn new(cx: &mut Context<Live>) -> Self {
             use gpui_de::shaders::preview::wgpu;
@@ -447,7 +439,8 @@ mod linux {
                         .readback
                         .try_send((device.clone(), buffer, texture.format()));
                 },
-            );
+            )
+            .expect("queue the live backdrop probe");
         }
     }
 

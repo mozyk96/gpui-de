@@ -3,7 +3,7 @@ use gpui::{
     SubpixelSprite, Underline,
 };
 
-use crate::WgpuTextureInfo;
+use crate::native::renderer::WgpuTextureInfo;
 use gpui_render::shaders::interface::{self as shader_interface, BufferData};
 
 use super::{

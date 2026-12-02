@@ -1,4 +1,4 @@
-use crate::RendererTier;
+use crate::native::renderer::RendererTier;
 use gpui_render::{
     artifacts::{
         BASE_DOWNLEVEL_WGSL, BASE_WGSL, BLUR_BINDINGS, DOWNLEVEL_BLUR_BINDINGS,
@@ -682,7 +682,7 @@ pub(super) fn desktop_scene_blend_state(alpha_mode: wgpu::CompositeAlphaMode) ->
 #[cfg(all(test, not(target_family = "wasm")))]
 mod tests {
     use super::*;
-    use crate::WgpuContext;
+    use crate::native::renderer::WgpuContext;
 
     #[test]
     fn generated_layouts_create_every_pipeline_and_bind_group() -> anyhow::Result<()> {
@@ -757,7 +757,7 @@ mod tests {
 
         let context = WgpuContext::new_headless(None)?;
         let device = &context.device;
-        let tier = crate::RendererTier::WebGl2;
+        let tier = crate::native::renderer::RendererTier::WebGl2;
         let layouts = WgpuBindGroupLayouts::new(device, tier);
         let pipelines = WgpuPipelines::new(
             device,

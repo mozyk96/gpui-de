@@ -4,8 +4,8 @@ use std::rc::Rc;
 use calloop::{EventLoop, LoopHandle};
 use gpui_util::ResultExt;
 
-use crate::linux::headless::window::{HeadlessDisplay, HeadlessWindow};
-use crate::linux::{LinuxClient, LinuxCommon, LinuxKeyboardLayout};
+use crate::native::platform::linux::headless::window::{HeadlessDisplay, HeadlessWindow};
+use crate::native::platform::linux::{LinuxClient, LinuxCommon, LinuxKeyboardLayout};
 use gpui::{
     AnyWindowHandle, CursorStyle, DisplayId, PlatformDisplay, PlatformKeyboardLayout,
     PlatformWindow, WindowParams,

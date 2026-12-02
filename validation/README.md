@@ -4,7 +4,7 @@
 
 Use a nested KWin on a Wayland desktop. The validation windows are created
 on the nested socket; the outer desktop remains the host. The launcher
-requires KWin, `dbus-run-session`, Bash, Python 3, `patch`, and Cargo.
+requires KWin, `dbus-run-session`, Bash, and Cargo.
 
 ```sh
 bash validation/linux-wayland.sh
@@ -33,37 +33,20 @@ next-frame callback. `FRAMES` describes intervals between live GPUI renders.
 These are application timestamps; use compositor presentation feedback or an
 external measurement to establish display latency.
 
-The patched renderer is built from crates.io `gpui_ce_wgpu` 0.3.0 at the
-revision recorded by `tools/cargo-scene-backdrop.py`. Use the same launcher to
-run effect tests, for example:
-
-```sh
-python3 tools/cargo-scene-backdrop.py clippy --example live_validation -- -D warnings
-```
-
-The patch adds a GPU-only snapshot at each effect boundary. A custom pass
+The standard GPUI-DE build compiles the Linux/FreeBSD backend recorded in
+[`vendor/gpui-ce`](../vendor/gpui-ce/README.md). The renderer takes a GPU-only
+snapshot at each effect boundary. A custom pass
 receives the current layer, separate from its destination, and executes in
 GPUI draw order. The snapshot is layer-local inside isolated filter groups.
 The current path copies the whole target per effect, and the lens clips writes
-to its bounds and the current GPUI content mask. This API is exposed only in
-the patched build. Normal registry builds retain the stock GPUI renderer and
-the existing `Glass` and offscreen `LiquidGlass` APIs.
-
-To use the patched renderer in another application that depends on GPUI-DE,
-run these commands from the SDK checkout. The application is the Cargo
-root, so it must receive the dependency override:
-
-```sh
-renderer=$(python3 tools/cargo-scene-backdrop.py --print-renderer-path)
-GPUI_DE_SCENE_BACKDROP=1 cargo \
-  --config "patch.crates-io.gpui_ce_wgpu.path='$renderer'" \
-  build --manifest-path /path/to/app/Cargo.toml
-```
+to its bounds and the current GPUI content mask. The existing `Glass` and
+offscreen `LiquidGlass` APIs are still available.
 
 `SceneLiquidGlass::paint` is called from a GPUI canvas paint callback. Draw
 the scene behind the lens first and its foreground content afterwards. For
 custom shaders use `paint_scene_backdrop` and honor the content mask and
-premultiplied-alpha contract in its Rustdoc.
+premultiplied-alpha contract in its Rustdoc. Start the application with
+`gpui_de::application` or `gpui_de::run`.
 
 ## Windows: native DXBC
 

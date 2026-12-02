@@ -10,7 +10,7 @@ fi
 [[ -S "$parent" ]] || { echo "Missing parent Wayland socket: $parent" >&2; exit 1; }
 
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-"$root/target"}
-python3 tools/cargo-scene-backdrop.py build --locked --release --example live_validation
+cargo build --locked --release --example live_validation
 run=$(mktemp -d "${TMPDIR:-/tmp}/gpui-de-wayland.XXXXXXXX")
 mkdir -m 700 "$run/"{runtime,config,cache,data}
 cp examples/gradient.wgsl "$run/edit.wgsl"

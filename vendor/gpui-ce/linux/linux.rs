@@ -1,4 +1,3 @@
-#[cfg(any(feature = "wayland", feature = "x11"))]
 mod character_palette;
 mod dispatcher;
 mod display_connection;
@@ -6,12 +5,9 @@ mod headless;
 mod keyboard;
 mod platform;
 mod system_notifications;
-#[cfg(feature = "wayland")]
 mod wayland;
-#[cfg(feature = "x11")]
 mod x11;
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 mod xdg_desktop_portal;
 
 pub use dispatcher::*;
@@ -19,9 +15,7 @@ pub(crate) use display_connection::{Backend, DisplayConnection, select_backend};
 pub(crate) use headless::*;
 pub(crate) use keyboard::*;
 pub(crate) use platform::*;
-#[cfg(feature = "wayland")]
 pub(crate) use wayland::*;
-#[cfg(feature = "x11")]
 pub(crate) use x11::*;
 
 use std::rc::Rc;

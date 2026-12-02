@@ -8,7 +8,7 @@ use objc2_core_video::{
 };
 use std::ptr::{self, NonNull};
 
-pub(in crate::wgpu_renderer) struct SurfaceCache {
+pub(in crate::native::renderer::wgpu_renderer) struct SurfaceCache {
     texture_cache: CFRetained<CVMetalTextureCache>,
     surfaces: FxHashMap<usize, CachedSurface>,
     /// Bindings for application-rendered WGPU textures.
@@ -17,7 +17,9 @@ pub(in crate::wgpu_renderer) struct SurfaceCache {
 }
 
 impl SurfaceCache {
-    pub(in crate::wgpu_renderer) fn new(device: &wgpu::Device) -> anyhow::Result<Self> {
+    pub(in crate::native::renderer::wgpu_renderer) fn new(
+        device: &wgpu::Device,
+    ) -> anyhow::Result<Self> {
         let hal_device = unsafe { device.as_hal::<wgpu::hal::api::Metal>() }
             .ok_or_else(|| anyhow::anyhow!("macOS WGPU device did not expose the Metal HAL"))?;
         let mut cache = ptr::null_mut();
@@ -254,7 +256,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::WgpuContext;
+    use crate::native::renderer::WgpuContext;
 
     const RED: [u8; 4] = [255, 0, 0, 255];
 

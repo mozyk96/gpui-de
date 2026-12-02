@@ -1,10 +1,14 @@
 use super::liquid_glass::{LiquidGlassStyle, SHADER};
 use crate::shaders::preview::{FULLSCREEN_VERTEX, wgpu};
 use gpui_kit::{Bounds, DevicePixels, PaintSurface, Pixels, Result, SurfaceSource, Window, size};
-use std::sync::{Arc, Mutex};
+use std::{
+    error::Error,
+    fmt,
+    sync::{Arc, Mutex},
+};
 use wgpu::util::DeviceExt;
 
-type SceneBackdropPass = Box<
+type BackdropEncoder = Box<
     dyn Fn(
             &wgpu::Device,
             &mut wgpu::CommandEncoder,
@@ -15,9 +19,36 @@ type SceneBackdropPass = Box<
         + Sync,
 >;
 
+pub(crate) struct SceneBackdropPass(pub(crate) BackdropEncoder);
+
+/// A window cannot currently encode a GPUI-DE backdrop pass.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum SceneBackdropError {
+    /// The window was created without GPUI-DE's WGPU backend.
+    UnsupportedBackend,
+    /// The window's GPU device has been lost; try again after recovery.
+    DeviceLost,
+}
+
+impl fmt::Display for SceneBackdropError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::UnsupportedBackend => {
+                "scene backdrop requires a window from gpui_de::application"
+            }
+            Self::DeviceLost => "the window's GPU device was lost",
+        })
+    }
+}
+
+impl Error for SceneBackdropError {}
+
 /// Encode a shader pass against the backdrop already painted in this layer.
 ///
-/// Requires the GPUI-DE WGPU renderer patch. Call during GPUI's paint phase.
+/// Use a window from [`crate::application`] (or [`crate::run`]) on Linux and
+/// FreeBSD. Call during GPUI's paint phase. An upstream, headless or otherwise
+/// unsupported window returns an error without affecting the scene.
 /// The two texture views are distinct, have the same native format and size,
 /// and use the renderer's premultiplied-alpha convention. The effect must clip
 /// its writes to `surface.bounds` and `surface.content_mask.bounds`. Load the
@@ -37,16 +68,25 @@ pub fn paint_scene_backdrop(
     ) + Send
     + Sync
     + 'static,
-) {
-    let pass: SceneBackdropPass = Box::new(encode);
+) -> std::result::Result<(), SceneBackdropError> {
+    if window.gpu_device_lost() == Some(true) {
+        return Err(SceneBackdropError::DeviceLost);
+    }
+    if !window
+        .gpu_context_info()
+        .is_some_and(|info| info.is::<crate::native::renderer::WgpuContextHandle>())
+    {
+        return Err(SceneBackdropError::UnsupportedBackend);
+    }
     window.paint_surface(
         bounds,
         SurfaceSource::Texture {
-            texture: Arc::new(("gpui-de.scene-backdrop.v1", pass)),
+            texture: Arc::new(SceneBackdropPass(Box::new(encode))),
             // The pass uses actual scene bounds instead of intrinsic sizing.
             size: size(DevicePixels(1), DevicePixels(1)),
         },
     );
+    Ok(())
 }
 
 /// A reusable refractive lens drawn over earlier GPUI primitives.
@@ -54,6 +94,25 @@ pub fn paint_scene_backdrop(
 /// Paint after the content being refracted and before the lens's foreground
 /// labels and controls. Style lengths are in device pixels, like
 /// [`LiquidGlassStyle`].
+///
+/// ```
+/// use gpui_de::{
+///     effects::{LiquidGlassStyle, SceneLiquidGlass},
+///     gpui::{IntoElement, Styled, canvas, px},
+/// };
+///
+/// fn lens(glass: SceneLiquidGlass) -> impl IntoElement {
+///     canvas(
+///         |_, _, _| {},
+///         move |bounds, _, window, _| {
+///             glass.paint(window, bounds, LiquidGlassStyle::default())
+///                 .expect("window opened by gpui_de::application");
+///         },
+///     )
+///     .w(px(180.))
+///     .h(px(96.))
+/// }
+/// ```
 #[derive(Clone, Default)]
 pub struct SceneLiquidGlass(Arc<Mutex<Option<Pipeline>>>);
 
@@ -65,8 +124,9 @@ impl SceneLiquidGlass {
 
     /// Paint this lens into the current layer and respect GPUI's content mask.
     ///
-    /// Returns an error for invalid optical parameters. The normal GPUI
-    /// rendering order applies: later primitives are not refracted.
+    /// Returns an error for invalid optical parameters or when the window
+    /// cannot encode a backdrop pass. The normal GPUI rendering order
+    /// applies: later primitives are not refracted.
     pub fn paint(
         &self,
         window: &mut Window,
@@ -135,7 +195,7 @@ impl SceneLiquidGlass {
                 render.set_scissor_rect(left, top, right - left, bottom - top);
                 render.draw(0..3, 0..1);
             },
-        );
+        )?;
         Ok(())
     }
 }
@@ -235,6 +295,33 @@ impl Pipeline {
             backdrop: backdrop.clone(),
             parameters,
             group,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::{Context, IntoElement, Render, TestApp, div, point, px};
+
+    #[test]
+    fn rejects_a_window_without_the_scene_renderer() {
+        struct View;
+
+        impl Render for View {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+            }
+        }
+
+        let mut app = TestApp::new();
+        let mut window = app.open_window(|_, _| View);
+        window.update(|_, window, _| {
+            let bounds = Bounds::new(point(px(0.), px(0.)), size(px(20.), px(20.)));
+            let err = paint_scene_backdrop(window, bounds, |_, _, _, _, _| {
+                panic!("the unsupported renderer must not receive a backdrop pass");
+            });
+            assert_eq!(err, Err(SceneBackdropError::UnsupportedBackend));
         });
     }
 }

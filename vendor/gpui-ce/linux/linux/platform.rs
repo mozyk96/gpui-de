@@ -5,7 +5,6 @@ use std::{
     rc::Rc,
     sync::Arc,
 };
-#[cfg(any(feature = "wayland", feature = "x11"))]
 use std::{
     ffi::OsString,
     fs::File,
@@ -14,10 +13,9 @@ use std::{
     time::Duration,
 };
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
+use crate::native::renderer::WgpuDeviceRequirements;
 use anyhow::ensure;
 use anyhow::{Context as _, anyhow};
-#[cfg(any(feature = "wayland", feature = "x11"))]
 use ashpd::{
     desktop::{
         Request,
@@ -28,12 +26,9 @@ use ashpd::{
 use calloop::{EventLoop, LoopHandle, LoopSignal, channel::Sender};
 use futures::channel::oneshot;
 use gpui_util::{ResultExt as _, new_std_command};
-#[cfg(any(feature = "wayland", feature = "x11"))]
-use gpui_wgpu::WgpuDeviceRequirements;
-#[cfg(any(feature = "wayland", feature = "x11"))]
 use xkbcommon::xkb::{self, Keycode, Keysym, State};
 
-use crate::linux::{
+use crate::native::platform::linux::{
     Backend, DisplayConnection, HeadlessConnection, LinuxDispatcher, PriorityQueueCalloopReceiver,
     select_backend,
 };
@@ -44,21 +39,16 @@ use gpui::{
     PlatformWindow, Result, RunnableVariant, SharedString, Task, ThermalState, WindowAppearance,
     WindowButtonLayout, WindowParams, WindowingModes, WindowingRequest,
 };
-#[cfg(any(feature = "wayland", feature = "x11"))]
 use gpui::{Pixels, Point, px};
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(crate) const SCROLL_LINES: f32 = 3.0;
 
 // Values match the defaults on GTK.
 // Taken from https://github.com/GNOME/gtk/blob/main/gtk/gtksettings.c#L320
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(crate) const DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(400);
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(crate) const DOUBLE_CLICK_DISTANCE: Pixels = px(5.0);
 pub(crate) const KEYRING_LABEL: &str = "gpui-ce";
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 const FILE_PICKER_PORTAL_MISSING: &str =
     "Couldn't open file picker due to missing xdg-desktop-portal implementation.";
 
@@ -79,10 +69,7 @@ pub(crate) struct PlatformHandlers {
 /// A logind `PrepareForSleep` signal, forwarded from the D-Bus listener to
 /// the client's event loop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(all(target_os = "linux", any(feature = "wayland", feature = "x11"))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) enum SystemPowerEvent {
     Sleep,
     Wake,
@@ -100,11 +87,9 @@ pub(crate) struct LinuxCommon {
     pub(crate) menus: Vec<OwnedMenu>,
     pub(crate) keyring_label: SharedString,
     app_name: Option<String>,
-    system_notifications: crate::linux::system_notifications::SystemNotificationState,
-    #[cfg_attr(
-        not(all(target_os = "linux", any(feature = "wayland", feature = "x11"))),
-        allow(dead_code)
-    )]
+    system_notifications:
+        crate::native::platform::linux::system_notifications::SystemNotificationState,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     power_sender: Sender<SystemPowerEvent>,
     power_listener_started: bool,
     /// Runs after each foreground runnable registered by [`LinuxCommon::register_sources`].
@@ -125,7 +110,6 @@ impl LinuxCommon {
         let (main_sender, main_receiver) = PriorityQueueCalloopReceiver::new();
         let (power_sender, power_receiver) = calloop::channel::channel();
 
-        #[cfg(any(feature = "wayland", feature = "x11"))]
         let text_system: Arc<dyn PlatformTextSystem> = Arc::new(
             gpui_parley::ParleyTextSystem::new_with_system_font(
                 gpui_parley::SystemFonts::Load,
@@ -140,7 +124,7 @@ impl LinuxCommon {
                 "Arial",
             ]),
         );
-        #[cfg(not(any(feature = "wayland", feature = "x11")))]
+        #[cfg(any())]
         let text_system = Arc::new(gpui::NoopTextSystem::new());
 
         let callbacks = PlatformHandlers::default();
@@ -161,8 +145,8 @@ impl LinuxCommon {
             menus: Vec::new(),
             keyring_label: KEYRING_LABEL.into(),
             app_name: None,
-            system_notifications: crate::linux::system_notifications::SystemNotificationState::new(
-            ),
+            system_notifications:
+                crate::native::platform::linux::system_notifications::SystemNotificationState::new(),
             power_sender,
             power_listener_started: false,
             after_runnable: None,
@@ -173,7 +157,7 @@ impl LinuxCommon {
 
     pub(crate) fn start_power_listener(&mut self) {
         if !self.power_listener_started {
-            #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+            #[cfg(target_os = "linux")]
             smol::spawn({
                 let power_sender = self.power_sender.clone();
                 async move {
@@ -258,7 +242,7 @@ impl LinuxCommon {
     }
 }
 
-#[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+#[cfg(target_os = "linux")]
 async fn listen_for_system_power_events(
     power_sender: Sender<SystemPowerEvent>,
 ) -> anyhow::Result<()> {
@@ -306,7 +290,6 @@ pub(crate) struct LinuxPlatform {
     /// A requested switch waiting for the event loop to apply it.
     pending_mode: RefCell<Option<WindowingRequest>>,
     transition_waiter: RefCell<Option<oneshot::Sender<anyhow::Result<()>>>>,
-    #[cfg(any(feature = "wayland", feature = "x11"))]
     gpu_requirements: RefCell<Option<WgpuDeviceRequirements>>,
 }
 
@@ -316,11 +299,9 @@ pub(crate) struct LinuxPlatform {
 /// threads, and are only meaningful for the connection made then.
 #[derive(Default)]
 struct StartupEnvironment {
-    #[cfg(feature = "wayland")]
     activation_token: Option<String>,
     /// The socket `WAYLAND_SOCKET` names: a connection to the compositor that the process which
     /// started us already opened.
-    #[cfg(feature = "wayland")]
     wayland_socket: Option<std::os::unix::net::UnixStream>,
 }
 
@@ -328,10 +309,9 @@ impl LinuxPlatform {
     /// Creates the platform, headless until `run` connects it in its initial mode.
     pub(crate) fn new(allowed_modes: WindowingModes) -> Self {
         let startup = StartupEnvironment {
-            #[cfg(feature = "wayland")]
-            activation_token: crate::linux::take_startup_activation_token_from_environment(),
-            #[cfg(feature = "wayland")]
-            wayland_socket: crate::linux::take_wayland_socket_from_environment(),
+            activation_token:
+                crate::native::platform::linux::take_startup_activation_token_from_environment(),
+            wayland_socket: crate::native::platform::linux::take_wayland_socket_from_environment(),
         };
         let event_loop = EventLoop::try_new().expect("failed to create Linux event loop");
         let (common, main_receiver, power_receiver) = LinuxCommon::new(event_loop.get_signal());
@@ -349,7 +329,6 @@ impl LinuxPlatform {
             startup_environment: RefCell::new(Some(startup)),
             pending_mode: RefCell::new(None),
             transition_waiter: RefCell::new(None),
-            #[cfg(any(feature = "wayland", feature = "x11"))]
             gpu_requirements: RefCell::new(None),
         }
     }
@@ -403,7 +382,7 @@ impl LinuxPlatform {
     ///
     /// `startup` is only given for the connection made when the platform is created.
     #[cfg_attr(
-        not(feature = "wayland"),
+        any(),
         allow(
             unused_variables,
             reason = "only Wayland uses the startup environment, and without a display backend \
@@ -419,14 +398,13 @@ impl LinuxPlatform {
         let loop_handle = self.loop_handle.clone();
         let common = self.common.clone();
         match backend {
-            #[cfg(feature = "wayland")]
             Backend::Wayland => {
                 let activation_token = environment
                     .activation_token
                     .clone()
                     .or(startup.activation_token);
                 Ok(DisplayConnection::Wayland(
-                    crate::linux::WaylandConnection::attach(
+                    crate::native::platform::linux::WaylandConnection::attach(
                         loop_handle,
                         common,
                         environment,
@@ -435,12 +413,13 @@ impl LinuxPlatform {
                     )?,
                 ))
             }
-            #[cfg(feature = "x11")]
-            Backend::X11 => Ok(DisplayConnection::X11(crate::linux::X11Connection::attach(
-                loop_handle,
-                common,
-                environment,
-            )?)),
+            Backend::X11 => Ok(DisplayConnection::X11(
+                crate::native::platform::linux::X11Connection::attach(
+                    loop_handle,
+                    common,
+                    environment,
+                )?,
+            )),
         }
     }
 
@@ -477,18 +456,15 @@ impl LinuxPlatform {
         }
     }
 
-    #[cfg(any(feature = "wayland", feature = "x11"))]
     fn apply_gpu_requirements_to_connection(&self) {
         let Some(requirements) = self.gpu_requirements.borrow().clone() else {
             return;
         };
         match &*self.connection.borrow() {
             DisplayConnection::Headless(_) => {}
-            #[cfg(feature = "wayland")]
             DisplayConnection::Wayland(connection) => {
                 connection.set_gpu_requirements(Box::new(requirements));
             }
-            #[cfg(feature = "x11")]
             DisplayConnection::X11(connection) => {
                 connection.set_gpu_requirements(Box::new(requirements));
             }
@@ -582,8 +558,7 @@ impl LinuxPlatform {
 impl Drop for LinuxPlatform {
     fn drop(&mut self) {
         self.replace_connection(DisplayConnection::Headless(HeadlessConnection::new()));
-        #[cfg(feature = "x11")]
-        crate::linux::wait_for_clipboard_handovers();
+        crate::native::platform::linux::wait_for_clipboard_handovers();
     }
 }
 
@@ -618,14 +593,13 @@ impl Platform for LinuxPlatform {
         ThermalState::Nominal
     }
 
-    #[cfg(not(any(feature = "wayland", feature = "x11")))]
+    #[cfg(any())]
     fn prevent_idle_sleep(&self, reason: &str) -> Task<Result<ActivityGuard>> {
         Task::ready(Err(anyhow!(
             "Idle sleep prevention for {reason:?} requires a Linux windowing backend"
         )))
     }
 
-    #[cfg(any(feature = "wayland", feature = "x11"))]
     fn prevent_idle_sleep(&self, reason: &str) -> Task<Result<ActivityGuard>> {
         let executor = self.background_executor();
         let (guard_tx, guard_rx) = oneshot::channel();
@@ -662,8 +636,7 @@ impl Platform for LinuxPlatform {
         if let Some(mut fun) = quit {
             fun();
         }
-        #[cfg(feature = "x11")]
-        crate::linux::wait_for_clipboard_handovers();
+        crate::native::platform::linux::wait_for_clipboard_handovers();
     }
 
     fn quit(&self) {
@@ -795,7 +768,6 @@ impl Platform for LinuxPlatform {
     }
 
     fn set_gpu_requirements(&self, requirements: Box<dyn std::any::Any>) {
-        #[cfg(any(feature = "wayland", feature = "x11"))]
         {
             match requirements.downcast::<WgpuDeviceRequirements>() {
                 Ok(requirements) => {
@@ -807,7 +779,7 @@ impl Platform for LinuxPlatform {
                 ),
             }
         }
-        #[cfg(not(any(feature = "wayland", feature = "x11")))]
+        #[cfg(any())]
         drop(requirements);
     }
 
@@ -829,13 +801,11 @@ impl Platform for LinuxPlatform {
     ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
         let (done_tx, done_rx) = oneshot::channel();
 
-        #[cfg(not(any(feature = "wayland", feature = "x11")))]
+        #[cfg(any())]
         let _ = (done_tx.send(Ok(None)), options);
 
-        #[cfg(any(feature = "wayland", feature = "x11"))]
         let identifier = self.connection.borrow().window_identifier();
 
-        #[cfg(any(feature = "wayland", feature = "x11"))]
         self.foreground_executor()
             .spawn(async move {
                 let title = if options.directories {
@@ -890,13 +860,11 @@ impl Platform for LinuxPlatform {
     ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
         let (done_tx, done_rx) = oneshot::channel();
 
-        #[cfg(not(any(feature = "wayland", feature = "x11")))]
+        #[cfg(any())]
         let _ = (done_tx.send(Ok(None)), directory, suggested_name);
 
-        #[cfg(any(feature = "wayland", feature = "x11"))]
         let identifier = self.connection.borrow().window_identifier();
 
-        #[cfg(any(feature = "wayland", feature = "x11"))]
         self.foreground_executor()
             .spawn({
                 let directory = directory.to_owned();
@@ -1188,7 +1156,6 @@ impl Platform for LinuxPlatform {
 
 /// Opens `target` with the first of the desktop's launchers that succeeds. Returns whether one
 /// did.
-#[cfg(any(feature = "wayland", feature = "x11"))]
 async fn run_open_commands(
     target: &std::ffi::OsStr,
     activation_token: Option<&str>,
@@ -1212,7 +1179,6 @@ async fn run_open_commands(
     false
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn open_uri_internal(
     executor: BackgroundExecutor,
     uri: &str,
@@ -1247,7 +1213,6 @@ pub(super) fn open_uri_internal(
     }
 }
 
-#[cfg(any(feature = "x11", feature = "wayland"))]
 pub(super) fn reveal_path_internal(
     executor: BackgroundExecutor,
     path: PathBuf,
@@ -1281,7 +1246,6 @@ pub(super) fn reveal_path_internal(
         .detach();
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn is_within_click_distance(a: Point<Pixels>, b: Point<Pixels>) -> bool {
     let diff = a - b;
     diff.x.abs() <= DOUBLE_CLICK_DISTANCE && diff.y.abs() <= DOUBLE_CLICK_DISTANCE
@@ -1291,12 +1255,10 @@ pub(super) fn is_within_click_distance(a: Point<Pixels>, b: Point<Pixels>) -> bo
 ///
 /// Server keymaps are already resolved and need no local keyboard definitions.
 /// Loading default include paths can fail on systems without those files.
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn new_xkb_context() -> anyhow::Result<xkb::Context> {
     validate_xkb_context(xkb::Context::new(xkb::CONTEXT_NO_DEFAULT_INCLUDES))
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 fn validate_xkb_context(context: xkb::Context) -> anyhow::Result<xkb::Context> {
     ensure!(
         !context.get_raw_ptr().is_null(),
@@ -1305,7 +1267,6 @@ fn validate_xkb_context(context: xkb::Context) -> anyhow::Result<xkb::Context> {
     Ok(context)
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn get_xkb_compose_state(cx: &xkb::Context) -> Option<xkb::compose::State> {
     let mut locales = Vec::default();
     if let Some(locale) = env::var_os("LC_CTYPE") {
@@ -1327,10 +1288,8 @@ pub(super) fn get_xkb_compose_state(cx: &xkb::Context) -> Option<xkb::compose::S
     state
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) const PIPE_READ_TIMEOUT: Duration = Duration::from_secs(4);
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn read_fd_with_timeout(
     mut fd: filedescriptor::FileDescriptor,
     timeout: Duration,
@@ -1367,10 +1326,8 @@ pub(super) fn read_fd_with_timeout(
     }
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) const DEFAULT_CURSOR_ICON_NAME: &str = "left_ptr";
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn cursor_style_to_icon_names(style: CursorStyle) -> &'static [&'static str] {
     // Based on cursor names from chromium:
     // https://github.com/chromium/chromium/blob/d3069cf9c973dc3627fa75f64085c6a86c8f41bf/ui/base/cursor/cursor_factory.cc#L113
@@ -1432,7 +1389,6 @@ pub(super) fn cursor_style_to_icon_names(style: CursorStyle) -> &'static [&'stat
     }
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn log_cursor_icon_warning(message: impl std::fmt::Display) {
     if let Ok(xcursor_path) = env::var("XCURSOR_PATH") {
         log::warn!(
@@ -1446,7 +1402,6 @@ pub(super) fn log_cursor_icon_warning(message: impl std::fmt::Display) {
     }
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 fn guess_ascii(keycode: Keycode, shift: bool) -> Option<char> {
     let c = match (keycode.raw(), shift) {
         (24, _) => 'q',
@@ -1500,7 +1455,6 @@ fn guess_ascii(keycode: Keycode, shift: bool) -> Option<char> {
     Some(c)
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn keystroke_from_xkb(
     state: &State,
     mut modifiers: gpui::Modifiers,
@@ -1629,7 +1583,6 @@ pub(super) fn keystroke_from_xkb(
  * Returns which symbol the dead key represents
  * <https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_key_values#dead_keycodes_for_linux>
  */
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub fn keystroke_underlying_dead_key(keysym: Keysym) -> Option<String> {
     match keysym {
         Keysym::dead_grave => Some("`".to_owned()),
@@ -1684,7 +1637,6 @@ pub fn keystroke_underlying_dead_key(keysym: Keysym) -> Option<String> {
         _ => None,
     }
 }
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn modifiers_from_xkb(keymap_state: &State) -> gpui::Modifiers {
     let shift = keymap_state.mod_name_is_active(xkb::MOD_NAME_SHIFT, xkb::STATE_MODS_EFFECTIVE);
     let alt = keymap_state.mod_name_is_active(xkb::MOD_NAME_ALT, xkb::STATE_MODS_EFFECTIVE);
@@ -1699,7 +1651,6 @@ pub(super) fn modifiers_from_xkb(keymap_state: &State) -> gpui::Modifiers {
     }
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn capslock_from_xkb(keymap_state: &State) -> gpui::Capslock {
     let on = keymap_state.mod_name_is_active(xkb::MOD_NAME_CAPS, xkb::STATE_MODS_EFFECTIVE);
     gpui::Capslock { on }
@@ -1708,8 +1659,9 @@ pub(super) fn capslock_from_xkb(keymap_state: &State) -> gpui::Capslock {
 /// Resolve a Linux `dev_t` to PCI vendor/device IDs via sysfs, returning a
 /// [`CompositorGpuHint`] that the GPU adapter selection code can use to
 /// prioritize the compositor's rendering device.
-#[cfg(any(feature = "wayland", feature = "x11"))]
-pub(super) fn compositor_gpu_hint_from_dev_t(dev: u64) -> Option<gpui_wgpu::CompositorGpuHint> {
+pub(super) fn compositor_gpu_hint_from_dev_t(
+    dev: u64,
+) -> Option<crate::native::renderer::CompositorGpuHint> {
     fn dev_major(dev: u64) -> u32 {
         ((dev >> 8) & 0xfff) as u32 | (((dev >> 32) & !0xfff) as u32)
     }
@@ -1739,13 +1691,12 @@ pub(super) fn compositor_gpu_hint_from_dev_t(dev: u64) -> Option<gpui_wgpu::Comp
         device_id,
     );
 
-    Some(gpui_wgpu::CompositorGpuHint {
+    Some(crate::native::renderer::CompositorGpuHint {
         vendor_id,
         device_id,
     })
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 async fn inhibit_idle_sleep(reason: String, executor: BackgroundExecutor) -> Result<ActivityGuard> {
     let proxy = InhibitProxy::new()
         .await
@@ -1764,7 +1715,6 @@ async fn inhibit_idle_sleep(reason: String, executor: BackgroundExecutor) -> Res
     Ok(release_on_drop(request, executor))
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 fn release_on_drop(request: Request<()>, executor: BackgroundExecutor) -> ActivityGuard {
     ActivityGuard::new(move || {
         executor
@@ -1779,7 +1729,6 @@ fn release_on_drop(request: Request<()>, executor: BackgroundExecutor) -> Activi
     })
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
 async fn await_idle_sleep_prevention(
     guard_rx: oneshot::Receiver<Result<ActivityGuard>>,
     executor: &BackgroundExecutor,
@@ -1800,7 +1749,6 @@ mod tests {
     use super::*;
     use gpui::{Point, px};
 
-    #[cfg(any(feature = "wayland", feature = "x11"))]
     #[test]
     fn rejects_null_xkb_context() {
         let context = unsafe {
@@ -1835,7 +1783,6 @@ mod tests {
         ),);
     }
 
-    #[cfg(any(feature = "wayland", feature = "x11"))]
     mod idle_sleep_prevention {
         use super::super::await_idle_sleep_prevention;
         use anyhow::{Result, anyhow};
@@ -1927,7 +1874,6 @@ mod tests {
         }
     }
 
-    #[cfg(any(feature = "wayland", feature = "x11"))]
     mod read_fd_with_timeout {
         use super::super::{PIPE_READ_TIMEOUT, read_fd_with_timeout};
         use std::io::Write as _;
@@ -2028,7 +1974,6 @@ mod tests {
 mod display_mode_tests {
     use std::{cell::Cell, process::Command};
 
-    #[cfg(feature = "wayland")]
     use gpui::{AppContext as _, Context, IntoElement, Render, Window, WindowOptions};
     use gpui::{Application, AsyncApp, QuitMode};
 
@@ -2038,7 +1983,6 @@ mod display_mode_tests {
     const SCENARIO_ENV: &str = "GPUI_LINUX_DISPLAY_MODE_SCENARIO";
     const MISSING_WAYLAND_DISPLAY: &str = "/gpui-test/wayland-display-does-not-exist";
 
-    #[cfg(feature = "wayland")]
     #[test]
     fn failed_wayland_attach_preserves_headless_app_and_allows_retry() {
         run_scenario(
@@ -2091,7 +2035,6 @@ mod display_mode_tests {
         );
     }
 
-    #[cfg(feature = "wayland")]
     #[test]
     fn headless_windows_block_switching_to_a_display_server() {
         run_scenario(
@@ -2147,10 +2090,8 @@ mod display_mode_tests {
         );
     }
 
-    #[cfg(feature = "wayland")]
     struct Blank;
 
-    #[cfg(feature = "wayland")]
     impl Render for Blank {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             gpui::Empty
