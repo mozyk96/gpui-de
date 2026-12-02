@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Present custom shader output in Linux and FreeBSD GPUI elements without
+  GPU readback, with premultiplied alpha for compositing.
 - Drive timelines and inertia from GPUI render frames, compose clips on a
   shared timeline, and transfer drag velocity into inertia.
 - Supply geometric state and action marks for default widgets.

@@ -96,9 +96,12 @@ entry points, resource bindings, and pipeline constants. Call
 the source while retaining the last valid version on failure. On native
 platforms, `file_watch::FileWatch` delivers file changes for shader and
 animation reload. `shaders::preview::PreviewRenderer` compiles fragment shaders,
-binds wgpu resources, and composes passes offscreen. Capture the final target
-as a GPUI image to display it in an editor. Inline scene effects such as
-shader-based backdrop refraction still require GPUI renderer integration.
+binds wgpu resources, and composes passes offscreen. Use `PreviewProgram` to
+retain a drawable pipeline when an edit fails. On Linux and FreeBSD,
+`WindowPreview` presents the result in a GPUI element without CPU readback.
+On other native backends, capture the final target as a GPUI image.
+Inline scene effects that sample GPUI's own backdrop still require renderer
+integration.
 
 ### Release binary size
 

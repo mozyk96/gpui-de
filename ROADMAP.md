@@ -46,6 +46,9 @@ until implementation and validation are complete.
   file events for shader and animation reload, including atomic editor saves.
   `PreviewProgram` validates editor text and compiles its replacement pipeline
   before swapping the displayed version; a Vulkan test checks recovery.
+  `WindowPreview` shares GPUI's WGPU device on Linux and FreeBSD and presents
+  straight-alpha shader output as a premultiplied GPUI surface without CPU
+  readback. A headless Vulkan test covers the presentation conversion.
 - Verification: Linux unit tests, doctests and Rustdoc passed without opening
   windows. Android `aarch64-linux-android` passed `cargo check --lib`. Windows
   `x86_64-pc-windows-gnu` passed check-only using LLVM resource tools and
@@ -83,8 +86,8 @@ until implementation and validation are complete.
    without bundled SVGs, styling precedence, and platform-specific behavior.
    Fill confirmed gaps with native elements. Audit exported types, existing
    callers, and semver policy before freezing names. Do not add a gallery.
-2. **Effects and shaders:** improve editor integration on top of offscreen
-   previews. GPUI-CE 0.3 does not expose programmable scene
+2. **Effects and shaders:** validate GPU previews in a live editor and add
+   an end-to-end reload example. GPUI-CE 0.3 does not expose programmable scene
    passes or backdrop textures to applications; inline refractive glass,
    distortion and custom scene shaders need an upstream hook or renderer
    integration. Test Windows and Android GPU preview backends.

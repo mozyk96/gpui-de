@@ -1,10 +1,14 @@
 //! Offscreen WGSL rendering for a shader editor or thumbnail.
 //!
-//! The renderer has no window or surface. Draw a fragment shader into a
+//! You can use the renderer without a window. Draw a fragment shader into a
 //! reusable [`PreviewTarget`], which can be sampled by another pass or
 //! captured as a GPUI image. Use wgpu bind groups for uniforms, textures,
 //! and samplers. A failed pipeline compilation returns an error, so an
 //! editor can continue displaying its last valid pipeline.
+#![cfg_attr(
+    any(target_os = "linux", target_os = "freebsd"),
+    doc = "On Linux and FreeBSD, [`WindowPreview`] displays the output on the window's GPU without a readback."
+)]
 //!
 //! ```no_run
 //! use gpui_de::shaders::{ShaderSource, preview::PreviewRenderer};
@@ -29,8 +33,12 @@ pub use wgpu;
 
 mod program;
 pub use program::{PreviewProgram, PreviewProgramError};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+mod window;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub use window::{WindowPreview, WindowPreviewError};
 
-/// Color format of every preview target.
+/// Color format of targets created by [`PreviewRenderer::create_target`].
 pub const PREVIEW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8UnormSrgb;
 
 const FULLSCREEN_VERTEX: &str = "
@@ -130,6 +138,18 @@ impl PreviewRenderer {
         layout: Option<&wgpu::PipelineLayout>,
         options: wgpu::PipelineCompilationOptions<'_>,
     ) -> Result<wgpu::RenderPipeline, PreviewError> {
+        self.compile_for_format(source, fragment_entry, layout, options, PREVIEW_FORMAT)
+            .await
+    }
+
+    async fn compile_for_format(
+        &self,
+        source: &ShaderSource,
+        fragment_entry: &str,
+        layout: Option<&wgpu::PipelineLayout>,
+        options: wgpu::PipelineCompilationOptions<'_>,
+        format: wgpu::TextureFormat,
+    ) -> Result<wgpu::RenderPipeline, PreviewError> {
         self.checked(|| {
             let fragment = self
                 .device
@@ -155,7 +175,7 @@ impl PreviewRenderer {
                         entry_point: Some(fragment_entry),
                         compilation_options: options,
                         targets: &[Some(wgpu::ColorTargetState {
-                            format: PREVIEW_FORMAT,
+                            format,
                             blend: None,
                             write_mask: wgpu::ColorWrites::ALL,
                         })],
@@ -175,6 +195,16 @@ impl PreviewRenderer {
         width: u32,
         height: u32,
     ) -> Result<PreviewTarget, PreviewError> {
+        self.create_target_with_format(width, height, PREVIEW_FORMAT)
+            .await
+    }
+
+    async fn create_target_with_format(
+        &self,
+        width: u32,
+        height: u32,
+        format: wgpu::TextureFormat,
+    ) -> Result<PreviewTarget, PreviewError> {
         let limit = self.device.limits().max_texture_dimension_2d;
         if !(1..=limit).contains(&width) || !(1..=limit).contains(&height) {
             return Err(PreviewError::InvalidSize { width, height });
@@ -191,7 +221,7 @@ impl PreviewRenderer {
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: PREVIEW_FORMAT,
+                format,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::COPY_SRC,
@@ -200,9 +230,14 @@ impl PreviewRenderer {
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
             PreviewTarget {
                 size,
+                #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                texture: Arc::new(texture),
+                #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
                 texture,
                 view,
                 readback: None,
+                #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                device: self.device.clone(),
             }
         })
         .await
@@ -384,9 +419,14 @@ impl<'a> PreviewBinding<'a> {
 #[derive(Debug)]
 pub struct PreviewTarget {
     size: wgpu::Extent3d,
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    texture: Arc<wgpu::Texture>,
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     texture: wgpu::Texture,
     view: wgpu::TextureView,
     readback: Option<wgpu::Buffer>,
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    device: wgpu::Device,
 }
 
 impl PreviewTarget {
