@@ -1,4 +1,4 @@
-use crate::effects::SceneBackdropPass;
+use crate::effects::{SceneBackdropPass, backdrop_copy_region};
 
 use super::{
     WgpuRenderer, begin_color_render_pass,
@@ -422,6 +422,8 @@ impl<'a> FrameEncoder<'a> {
     }
 
     fn encode_commands(&mut self) -> DrawResult {
+        let frame = self.renderer.frame_index.get();
+        self.renderer.frame_index.set(frame.wrapping_add(1));
         let mut pass = begin_scene_render_pass(
             self.renderer,
             &mut self.encoder,
@@ -512,13 +514,32 @@ impl<'a> FrameEncoder<'a> {
                             .backdrop_snapshot_view
                             .as_ref()
                             .expect("scene backdrop was prepared");
-                        self.encoder.copy_texture_to_texture(
-                            target.texture().as_image_copy(),
-                            snapshot.texture().as_image_copy(),
-                            target.texture().size(),
-                        );
-                        (effect.0)(
+                        let copy = target.texture();
+                        if let Some(region) = backdrop_copy_region(
+                            surface.bounds.intersect(&surface.content_mask.bounds),
+                            effect.padding,
+                            [copy.width(), copy.height()],
+                        ) {
+                            let mut source = copy.as_image_copy();
+                            source.origin.x = region.x;
+                            source.origin.y = region.y;
+                            let mut destination = snapshot.texture().as_image_copy();
+                            destination.origin.x = region.x;
+                            destination.origin.y = region.y;
+                            self.encoder.copy_texture_to_texture(
+                                source,
+                                destination,
+                                wgpu::Extent3d {
+                                    width: region.width,
+                                    height: region.height,
+                                    depth_or_array_layers: 1,
+                                },
+                            );
+                        }
+                        (effect.encode)(
                             &resources.device,
+                            &resources.queue,
+                            frame,
                             &mut self.encoder,
                             snapshot,
                             target,

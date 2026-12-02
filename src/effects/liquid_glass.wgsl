@@ -60,10 +60,31 @@ fn lens_color(uv: vec2<f32>, premultiplied: bool) -> vec4<f32> {
         tint = select(1.055 * pow(tint, vec3<f32>(1.0 / 2.4)) - 0.055,
                       12.92 * tint, tint <= vec3<f32>(0.0031308));
     }
-    let white = select(1.0, color.a, premultiplied);
-    let tinted = mix(color.rgb, tint * white, lens.tint.a);
-    let lit = mix(tinted, vec3<f32>(white), rim * rim_light * lens.optics.w);
-    return mix(original, vec4<f32>(lit, color.a), coverage);
+
+    // Tint and rim light form a translucent layer over the sampled backdrop.
+    // Keep their alpha so the lens remains visible over transparent pixels,
+    // such as a transparent layer-shell surface.
+    let highlight = clamp(rim * rim_light * lens.optics.w, 0.0, 1.0);
+    let tint_alpha = lens.tint.a;
+    let lens_alpha = tint_alpha + highlight * (1.0 - tint_alpha);
+    let lens_premultiplied =
+        tint * tint_alpha * (1.0 - highlight) + vec3<f32>(1.0) * highlight;
+
+    if premultiplied {
+        let composited = vec4<f32>(
+            color.rgb * (1.0 - lens_alpha) + lens_premultiplied,
+            color.a + lens_alpha * (1.0 - color.a),
+        );
+        return mix(original, composited, coverage);
+    }
+
+    let backdrop_premultiplied = color.rgb * color.a;
+    let out = vec4<f32>(
+        backdrop_premultiplied * (1.0 - lens_alpha) + lens_premultiplied,
+        color.a + lens_alpha * (1.0 - color.a),
+    );
+    let straight = select(vec3<f32>(0.0), out.rgb / out.a, out.a > 0.0);
+    return mix(original, vec4<f32>(straight, out.a), coverage);
 }
 
 @fragment fn liquid_glass(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {

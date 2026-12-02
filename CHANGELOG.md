@@ -2,6 +2,22 @@
 
 ## 1.0.0 (unreleased)
 
+- Reuse the scene lens parameter buffer and bind group across animated
+  Liquid Glass bounds, optics, and tint changes instead of allocating a new
+  GPU buffer on every frame, with a distinct reusable slot for each lens
+  drawn in a frame.
+- Read the Layer Shell version from the application's active Wayland
+  connection, so `open_layer_window` works with `WAYLAND_SOCKET` and does not
+  open a second connection.
+- Add `TrayHost::close` to release the StatusNotifier host D-Bus name
+  explicitly.
+- Copy only the clipped backdrop region plus the lens sampling margin for
+  scene passes.
+- Run preview readback waits on a blocking worker thread so `snapshot` does
+  not stall an async executor.
+- Keep Liquid Glass tint and rim light visible over fully transparent
+  backdrop pixels.
+- Share the Liquid Glass sampler setup between offscreen and scene pipelines.
 - Include the GPUI-CE WGPU backend for programmable layer backdrop passes
   and in-scene Liquid Glass in the standard Linux and FreeBSD build, with a
   real nested Wayland validation fixture.

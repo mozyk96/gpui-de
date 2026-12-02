@@ -8,6 +8,7 @@ use std::{
     },
     path::PathBuf,
     rc::{Rc, Weak},
+    sync::atomic::{AtomicU32, Ordering},
     time::{Duration, Instant},
 };
 
@@ -126,6 +127,30 @@ const MIN_KEYCODE: u32 = 8;
 
 const UNKNOWN_KEYBOARD_LAYOUT_NAME: SharedString = SharedString::new_static("unknown");
 const XDG_ACTIVATION_TOKEN_ENV_VAR: &str = "XDG_ACTIVATION_TOKEN";
+
+const LAYER_SHELL_VERSION_UNSET: u32 = 0;
+const LAYER_SHELL_VERSION_ABSENT: u32 = 1;
+static ACTIVE_LAYER_SHELL_VERSION: AtomicU32 = AtomicU32::new(LAYER_SHELL_VERSION_UNSET);
+
+/// The Layer Shell version advertised by the most recently attached Wayland
+/// connection.
+///
+/// `None` means no connection has recorded a version yet. `Some(None)` means
+/// the connection is active but the compositor does not advertise Layer Shell.
+pub(crate) fn active_layer_shell_version() -> Option<Option<u32>> {
+    match ACTIVE_LAYER_SHELL_VERSION.load(Ordering::Relaxed) {
+        LAYER_SHELL_VERSION_UNSET => None,
+        LAYER_SHELL_VERSION_ABSENT => Some(None),
+        encoded => Some(Some(encoded - 1)),
+    }
+}
+
+fn record_layer_shell_version(version: Option<u32>) {
+    let encoded = version.map_or(LAYER_SHELL_VERSION_ABSENT, |version| {
+        version.saturating_add(1)
+    });
+    ACTIVE_LAYER_SHELL_VERSION.store(encoded, Ordering::Relaxed);
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ImeCursorRectangle {
@@ -1028,6 +1053,7 @@ impl WaylandConnection {
         let qh = event_queue.handle();
 
         let mut seat: Option<wl_seat::WlSeat> = None;
+        let mut layer_shell_version = None;
         #[allow(clippy::mutable_key_type)]
         let mut in_progress_outputs = HashMap::default();
         #[allow(clippy::mutable_key_type)]
@@ -1056,11 +1082,13 @@ impl WaylandConnection {
                         output_globals.insert(global.name, output.id());
                         wl_outputs.insert(output.id(), output);
                     }
+                    "zwlr_layer_shell_v1" => layer_shell_version = Some(global.version),
                     _ => {}
                 }
             }
             Ok(())
         })?;
+        record_layer_shell_version(layer_shell_version);
 
         let compositor_gpu = detect_compositor_gpu();
         let gpu_context = Rc::new(RefCell::new(None));

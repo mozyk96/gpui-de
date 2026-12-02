@@ -49,7 +49,9 @@ pub fn is_wayland(cx: &App) -> bool {
 ///
 /// Returns `Ok(None)` if the server does not advertise Layer Shell, or an
 /// error if the registry could not be read. This performs a round trip on a
-/// separate connection and does not create a surface.
+/// separate connection and does not create a surface. Use it before starting
+/// an [`App`]; [`open_layer_window`] reads the version from the application's
+/// active connection instead.
 pub fn layer_shell_version() -> gpui_kit::Result<Option<u32>> {
     let connection = Connection::connect_to_env()?;
     let (globals, _) = registry_queue_init::<RegistryProbe>(&connection)?;
@@ -82,8 +84,10 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for RegistryProbe {
 /// [`layer_surface_options`]. `OnDemand` is rejected before opening a window
 /// if the compositor only advertises versions 1 through 3. This matters
 /// because sending that keyboard mode to an older compositor can disconnect
-/// the application. The capability check uses the environment's Wayland
-/// socket; keep the same Wayland environment used to start the application.
+/// the application. The capability check reuses the application's active
+/// Wayland connection, so it also works with a connection inherited through
+/// `WAYLAND_SOCKET` when `WAYLAND_DISPLAY` names no reachable socket. It does
+/// not open a second connection.
 ///
 /// The builder returns the raw GPUI root, including its background and alpha.
 /// For a pointer-transparent wallpaper, call `window.set_input_region(Some(&[]))`
@@ -119,7 +123,13 @@ pub fn open_layer_window<V: Render>(
     let WindowKind::LayerShell(layer) = &options.kind else {
         anyhow::bail!("expected Layer Shell window options");
     };
-    let version = layer_shell_version()?.ok_or(LayerShellNotSupportedError)?;
+    let version = match crate::native::platform::active_layer_shell_version() {
+        Some(version) => version,
+        // The application may be using an upstream GPUI platform instead of
+        // the embedded backend, which owns the only connection we can observe.
+        None => layer_shell_version()?,
+    }
+    .ok_or(LayerShellNotSupportedError)?;
     validate_layer_protocol(layer, version)?;
     cx.open_window(options, build)
 }

@@ -12,9 +12,9 @@ mod scene_backdrop;
 #[cfg(not(target_family = "wasm"))]
 pub use liquid_glass::{LiquidGlass, LiquidGlassStyle};
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-pub(crate) use scene_backdrop::SceneBackdropPass;
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use scene_backdrop::{SceneBackdropError, SceneLiquidGlass, paint_scene_backdrop};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub(crate) use scene_backdrop::{SceneBackdropPass, backdrop_copy_region};
 
 /// Preset glass tint.
 #[derive(Clone, Copy, Debug, Default)]

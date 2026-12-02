@@ -6,7 +6,16 @@ use anyhow::ensure;
 use gpui_kit::{Bounds, DevicePixels, Result};
 
 pub(super) const SHADER: &str = include_str!("liquid_glass.wgsl");
-const UNIFORM_SIZE: u64 = 64;
+pub(super) const UNIFORM_SIZE: u64 = 64;
+
+pub(super) fn lens_sampler(device: &wgpu::Device) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("GPUI-DE liquid glass sampler"),
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    })
+}
 
 /// Optical settings for [`LiquidGlass`].
 #[derive(Clone, Copy, Debug)]
@@ -124,12 +133,7 @@ impl LiquidGlass {
         Ok(renderer
             .checked(|| {
                 let layout = pipeline.get_bind_group_layout(0);
-                let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-                    label: Some("GPUI-DE liquid glass sampler"),
-                    mag_filter: wgpu::FilterMode::Linear,
-                    min_filter: wgpu::FilterMode::Linear,
-                    ..Default::default()
-                });
+                let sampler = lens_sampler(device);
                 let uniform = device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("GPUI-DE liquid glass parameters"),
                     size: UNIFORM_SIZE,

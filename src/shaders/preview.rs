@@ -29,6 +29,73 @@ use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
 use std::{error::Error, fmt, sync::Arc, sync::mpsc};
 
+/// Run a blocking operation away from the caller's async executor.
+///
+/// The worker owns `work`; the returned future is woken when it finishes, so a
+/// GPU wait never stalls the thread polling the future. If the process cannot
+/// start a worker thread, the operation runs on the caller and the future is
+/// immediately ready.
+fn spawn_blocking<T, F>(work: F) -> impl std::future::Future<Output = T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    struct State<T> {
+        result: Option<T>,
+        waker: Option<std::task::Waker>,
+    }
+
+    fn complete<T>(state: &std::sync::Mutex<State<T>>, result: T) {
+        let waker = {
+            let mut state = state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            state.result = Some(result);
+            state.waker.take()
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+
+    let state = Arc::new(std::sync::Mutex::new(State {
+        result: None,
+        waker: None,
+    }));
+    let work = Arc::new(std::sync::Mutex::new(Some(work)));
+    let worker_state = Arc::clone(&state);
+    let worker_work = Arc::clone(&work);
+    let spawned = std::thread::Builder::new()
+        .name("gpui-de-preview-readback".into())
+        .spawn(move || {
+            let work = worker_work
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take()
+                .expect("preview readback work runs once");
+            complete(&worker_state, work());
+        });
+    if spawned.is_err() {
+        let work = work
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+            .expect("preview readback work runs once");
+        complete(&state, work());
+    }
+    std::future::poll_fn(move |cx| {
+        let mut state = state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(result) = state.result.take() {
+            std::task::Poll::Ready(result)
+        } else {
+            state.waker = Some(cx.waker().clone());
+            std::task::Poll::Pending
+        }
+    })
+}
+
 pub use wgpu;
 
 mod program;
@@ -282,8 +349,8 @@ impl PreviewRenderer {
 
     /// Capture the target as a still image usable by GPUI's `img` element.
     ///
-    /// On native backends this method blocks while waiting for GPU readback.
-    /// Run it on a worker when called from an interactive editor. Intermediate
+    /// On native backends the GPU readback wait runs on a blocking worker
+    /// thread, so it does not stall the caller's async executor. Intermediate
     /// passes can stay on the GPU by calling [`Self::draw`] without capturing.
     pub async fn snapshot(
         &self,
@@ -342,35 +409,40 @@ impl PreviewRenderer {
         slice.map_async(wgpu::MapMode::Read, move |result| {
             let _ = sender.send(result);
         });
-        let ready = self
-            .device
-            .poll(wgpu::PollType::Wait {
-                submission_index: Some(submission),
-                timeout: None,
-            })
-            .map_err(PreviewError::Poll)
-            .and_then(|_| {
-                receiver
-                    .try_recv()
-                    .map_err(|_| PreviewError::ReadbackUnavailable)?
-                    .map_err(PreviewError::Map)
-            });
-        if let Err(error) = ready {
-            readback.unmap();
-            return Err(error);
-        }
-        let mut pixels = RgbaImage::new(size.width, size.height);
-        {
-            let mapped = slice.get_mapped_range();
-            let pixel_bytes: &mut [u8] = &mut pixels;
-            for (input, output) in mapped
-                .chunks_exact(pitch as usize)
-                .zip(pixel_bytes.chunks_exact_mut(row as usize))
+
+        let device = self.device.clone();
+        let readback = readback.clone();
+        let pixels = spawn_blocking(move || -> Result<RgbaImage, PreviewError> {
+            device
+                .poll(wgpu::PollType::Wait {
+                    submission_index: Some(submission),
+                    timeout: None,
+                })
+                .map_err(PreviewError::Poll)?;
+            if let Err(error) = receiver
+                .try_recv()
+                .map_err(|_| PreviewError::ReadbackUnavailable)?
+                .map_err(PreviewError::Map)
             {
-                output.copy_from_slice(&input[..row as usize]);
+                readback.unmap();
+                return Err(error);
             }
-        }
-        readback.unmap();
+            let slice = readback.slice(..);
+            let mut pixels = RgbaImage::new(size.width, size.height);
+            {
+                let mapped = slice.get_mapped_range();
+                let pixel_bytes: &mut [u8] = &mut pixels;
+                for (input, output) in mapped
+                    .chunks_exact(pitch as usize)
+                    .zip(pixel_bytes.chunks_exact_mut(row as usize))
+                {
+                    output.copy_from_slice(&input[..row as usize]);
+                }
+            }
+            readback.unmap();
+            Ok(pixels)
+        })
+        .await?;
         Ok(Arc::new(RenderImage::new(vec![Frame::new(pixels)])))
     }
 

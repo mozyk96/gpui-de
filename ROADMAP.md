@@ -22,6 +22,10 @@ release gates below remain open.
   `layer_shell_version` reported v5 on Plasma without creating a surface.
   `open_layer_window` checks for Layer Shell v4 before requesting on-demand
   keyboard input and installs a raw GPUI root for transparent surfaces.
+  The version check reads the active platform connection recorded by the
+  embedded backend, so it also works when the compositor supplies
+  `WAYLAND_SOCKET` and opens no second connection. The public probe remains
+  available before an `App` starts.
   A separate nested KWin 6.8.3 validated a 1200×900 wallpaper, a 1200×32
   panel, output selection and a Layer Shell OnDemand overlay receiving a
   real keyboard event. The ordinary application regained keyboard input
@@ -38,7 +42,8 @@ release gates below remain open.
 - Tray: `src/desktop/tray.rs` connects to the existing StatusNotifierWatcher,
   registers a host, and handles item metadata, pixmaps, updates and actions.
   `TrayItem::menu` adds DBusMenu layout, update subscriptions, and event
-  forwarding for panels that render their own menus. Live item actions are
+  forwarding for panels that render their own menus. `TrayHost::close`
+  releases the host's session-bus name explicitly. Live item actions are
   pending.
 - Motion: `src/animation/` adds a seekable, reversible playhead, precomputed
   samples, validated editable JSON clips with reload, and analytic inertial
@@ -62,8 +67,12 @@ release gates below remain open.
   builds of `gpui_de::application` and `run` select it automatically;
   applications do not need a Cargo override, helper script, or custom cfg.
   Stock GPUI windows reject scene passes without inserting a primitive.
-  `SceneLiquidGlass` reuses GPU bindings while bounds, optics and backing
-  texture are unchanged.
+  `SceneLiquidGlass` keeps one parameter buffer and bind group per lens slot
+  and reuses them while the backing texture is unchanged, writing only
+  uniform data for animated bounds, optics, and tint. Multiple lenses in one
+  frame get distinct slots so their parameters never overwrite each other.
+  Each backdrop pass copies only the clipped effect rectangle plus its
+  sampling margin instead of the full window.
   The live validation read BGRA `[52, 32, 175, 255]` outside the lens,
   `[94, 132, 86, 255]` at the refracted and blurred edge, and
   `[216, 224, 228, 255]` from the unchanged foreground drawn afterwards.
@@ -85,15 +94,20 @@ release gates below remain open.
   Native Windows compilation and Android APK linking, signing and device
   execution remain unverified on the Linux host.
 - Linux verification: headless Vulkan tests cover preview composition, reload,
-  presentation alpha and refraction; read-only Wayland and tray probes use the
+  presentation alpha and refraction, scene bind-group reuse, and the
+  non-blocking readback worker; read-only Wayland and tray probes use the
   running Plasma session. The probes create no surfaces and register no tray host.
+  A throwaway example in a nested `kwin_wayland --virtual` session opened a
+  layer surface from an inherited `WAYLAND_SOCKET` while `WAYLAND_DISPLAY`
+  named no socket, confirming `open_layer_window` reuses the active
+  connection.
   The shader CLI recovered from an invalid atomic save and produced the
-  correct RGB frames before and after it. All 133 tests (including
+  correct RGB frames before and after it. All 134 tests (including
   `test-support` and `tree-sitter`), 22 doctests, and the all-feature
   all-target check passed on Linux; Clippy passed for all targets and
   features on that host. Linux and Android Rustdoc passed with warnings and
   missing docs denied. `cargo package --locked --offline --allow-dirty`
-  verified a 104-file, 1.4 MiB crate with the embedded backend.
+  verified a 104-file, 1.5 MiB crate with the embedded backend.
 - Interactive Linux verification: a real Kit window accepted pointer and
   Tab/Space interaction. Its animation reached the endpoint and stopped,
   and the displayed WGPU preview handled an invalid atomic edit followed by
@@ -154,6 +168,12 @@ release gates below remain open.
    Cargo builds. Verify runtime on FreeBSD.
    The Windows Direct3D and Android renderers do not have the scene hook;
    verify their native preview backends.
+   Propose the `SceneBackdropPass` hook upstream to `gpui_ce_wgpu` and
+   `gpui_ce_linux`. Accepting it would let a later minor release remove
+   `vendor/gpui-ce/` and stop compiling a second copy of those backends
+   alongside the registry crates. The local source snapshot remains the
+   supported path for 1.0.0 because a published dependency cannot apply a
+   `[patch.crates-io]` override for its consumers.
 3. **Animation:** measure physical input-to-display latency and test frame
    pacing on physical high-refresh and variable-refresh outputs.
 4. **Desktop:** validate fractional scale, multiple outputs, and physical VRR.

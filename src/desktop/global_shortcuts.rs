@@ -37,10 +37,12 @@ pub use ashpd::{Error as PortalError, WindowIdentifier};
 
 /// A single Global Shortcuts session.
 ///
-/// Each session uses its own bus connection: the desktop portal delivers
-/// shortcut notifications to the connection that created the session. This
-/// lets concurrent sessions subscribe independently. Call [`Self::close`]
-/// when finished to close the portal session explicitly.
+/// Each session uses its own bus connection, created by
+/// [`Connection::session`], which opens a fresh D-Bus connection instead of
+/// sharing a process-wide one. The desktop
+/// portal delivers shortcut notifications to the connection that created the
+/// session, so concurrent sessions subscribe independently. Call
+/// [`Self::close`] when finished to close the portal session explicitly.
 #[derive(Debug)]
 pub struct GlobalShortcutSession {
     portal: GlobalShortcuts,

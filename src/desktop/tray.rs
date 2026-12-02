@@ -86,9 +86,13 @@ pub enum TrayChange {
 }
 
 /// A connection to a session-bus tray watcher.
+///
+/// A registered host owns a unique session-bus name. Call [`Self::close`]
+/// when the tray is no longer needed so the name is released explicitly.
 #[derive(Debug)]
 pub struct TrayHost {
     proxy: Proxy<'static>,
+    name: Option<String>,
 }
 
 impl TrayHost {
@@ -104,22 +108,38 @@ impl TrayHost {
             WATCHER,
         )
         .await?;
-        Ok(Self { proxy })
+        Ok(Self { proxy, name: None })
     }
 
     /// Connect and register a host with the running watcher.
     ///
     /// Keep this handle, its item proxies and its change stream only as long
-    /// as the tray is needed. If the watcher restarts, register again.
+    /// as the tray is needed. If the watcher restarts, register again. Call
+    /// [`Self::close`] to release the host's D-Bus name before the connection
+    /// is dropped, especially when item proxies outlive the host.
     pub async fn register() -> Result<Self, TrayError> {
-        let host = Self::observe().await?;
+        let mut host = Self::observe().await?;
         let id = NEXT_HOST.fetch_add(1, Ordering::Relaxed);
         let name = format!("org.kde.StatusNotifierHost-{}-{id}", std::process::id());
         host.proxy.connection().request_name(name.as_str()).await?;
         host.proxy
             .call::<_, _, ()>("RegisterStatusNotifierHost", &name)
             .await?;
+        host.name = Some(name);
         Ok(host)
+    }
+
+    /// Release the host's session-bus name.
+    ///
+    /// Does nothing for a host created by [`Self::observe`]. Dropping a
+    /// `TrayHost` also closes its private D-Bus connection, but item proxies
+    /// created from it can keep that connection alive, so explicit closure is
+    /// preferable once the tray is gone.
+    pub async fn close(mut self) -> Result<(), TrayError> {
+        if let Some(name) = self.name.take() {
+            self.proxy.connection().release_name(name.as_str()).await?;
+        }
+        Ok(())
     }
 
     /// Read the currently registered items.

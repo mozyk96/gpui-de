@@ -82,6 +82,9 @@ pub struct WgpuRenderer {
     adapter_info: wgpu::AdapterInfo,
     uploaded_globals: Option<frame::GlobalUniformState>,
     faults: GpuFaultState,
+    /// Monotonic index of the frame being encoded, used by scene passes to
+    /// reuse GPU resources without mixing state between frames.
+    frame_index: std::cell::Cell<u64>,
 }
 
 impl WgpuRenderer {
@@ -149,6 +152,7 @@ impl WgpuRenderer {
                 #[cfg(not(target_family = "wasm"))]
                 recovery_not_before: None,
             },
+            frame_index: std::cell::Cell::new(0),
         })
     }
 
