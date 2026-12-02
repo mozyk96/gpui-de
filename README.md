@@ -71,11 +71,11 @@ cargo run --example minimal
   the running StatusNotifierWatcher service and exposes item updates,
   metadata, icons, and actions.
 
-The default `component` feature enables widgets. Use
-`default-features = false` for the base-only layer. Default applications
-register geometric control marks, such as checkbox ticks and disclosure
-arrows. Use `widgets::widget_assets` in a custom application or supply your
-own assets. Enable `features = ["assets"]` to use the 0.1 icon source.
+The default features are `component` and `assets`; the latter preserves the
+0.1 icon catalog. Use `default-features = false` for the base-only layer.
+Enable only `component` to keep widgets and use geometric control marks for
+core controls. Use `widgets::widget_assets` in a custom application or
+supply your own asset source.
 `tree-sitter` enables the Kit's optional language grammars and `test-support`
 enables upstream test APIs. Theme mode follows the system only at startup;
 call `theme::sync_system` to apply a later appearance change. Without

@@ -9,9 +9,12 @@ until implementation and validation are complete.
 - Baseline: `33e6dca` (`0.1.0`), GPUI Community Edition and GPUI-CE Kit 0.3.0.
 - Startup and widgets: `src/app.rs` shares initialization across the simple and
   advanced paths; `src/widgets.rs` exposes the existing Kit implementations.
-  Legacy paths and the explicit `assets` feature remain supported. The default
-  app supplies built-in geometric state and action marks for core controls
-  without embedding an icon catalog.
+  Legacy paths and the default Kit icon catalog remain supported. Apps can
+  opt into `component` alone for geometric state and action marks without
+  embedding the icon catalog.
+  A headless SDK test verifies keyboard activation and accessibility
+  semantics on a styled, controlled Checkbox. Kit 0.3 needs explicit
+  `aria_disabled(true)` to announce a disabled Checkbox.
 - Wayland: `src/desktop/wayland.rs` prepares validated layer dimensions and
   panel and wallpaper presets for the existing GPUI-CE backend. The Kit
   root paints the theme background; use a raw GPUI root for transparent
@@ -82,10 +85,10 @@ until implementation and validation are complete.
 
 ## Remaining milestones
 
-1. **Widget coverage and API:** check real keyboard/focus, a11y, defaults
-   without bundled SVGs, styling precedence, and platform-specific behavior.
-   Fill confirmed gaps with native elements. Audit exported types, existing
-   callers, and semver policy before freezing names. Do not add a gallery.
+1. **Widget coverage and API:** validate real keyboard focus, accessibility
+   bridges, styling precedence and widget behavior on each platform. The
+   `component`-only default marks cover core controls; apps that use other
+   Kit icons should keep the default `assets` feature or supply those icons.
 2. **Effects and shaders:** validate GPU previews in a live editor and add
    an end-to-end reload example. GPUI-CE 0.3 does not expose programmable scene
    passes or backdrop textures to applications; inline refractive glass,

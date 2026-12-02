@@ -22,7 +22,7 @@ include = [
 ]
 
 [features]
-default = ["component"]
+default = ["component", "assets"]
 component = ["gpui-kit/component"]
 assets = ["gpui-kit/assets"]
 tree-sitter = ["component", "gpui-kit/tree-sitter-languages"]

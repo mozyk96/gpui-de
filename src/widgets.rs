@@ -4,6 +4,9 @@
 //! component-specific options, [`crate::gpui::Styled`] where implemented for
 //! local styling, and [`crate::theme`] for application-wide colors. Surround
 //! widgets with ordinary GPUI elements to compose your own layouts.
+//! Use `widgets` with [`crate::open_window_with`] when you need Kit overlay
+//! support for dialogs, sheets, and popovers. For long, homogeneous rows,
+//! use [`v_virtual_list`]; [`table`] also supports interactive column layouts.
 //!
 //! ```no_run
 //! use gpui_de::prelude::*;
@@ -18,13 +21,24 @@
 //! selected state of a checkbox and the disclosure arrow of a menu. For
 //! application-specific icons, pass SVG data directly to [`Icon::data`] or
 //! install your own assets with `Application::with_assets`.
+//!
+//! With Kit 0.3, set `StatefulInteractiveElement::aria_disabled` as well as
+//! `Checkbox::disabled` when a checkbox's disabled state must be announced
+//! by assistive technology.
 
 use gpui_kit::AssetRegistry;
 use std::borrow::Cow;
 
 pub use gpui_kit::component::{
-    Disableable, Icon, Sizable, StyledExt, VirtualList, VirtualListScrollHandle, WindowExt, h_flex,
-    h_resizable, h_virtual_list, v_flex, v_resizable, v_virtual_list,
+    Disableable, Icon, IconName, IconNamed, IndexPath, Sizable, StyledExt, TitleBar, VirtualList,
+    VirtualListScrollHandle, WindowExt, accordion, alert, attachment, avatar, badge, breadcrumb,
+    bubble, button, calendar, carousel, chart, checkbox, clipboard, collapsible, color_picker,
+    combobox, command, date_picker, description_list, dialog, dock, empty, form, group_box, h_flex,
+    h_resizable, h_virtual_list, hover_card, input, kbd, label, link, list, marker, menu, message,
+    message_scroller, native_menu, notification, pagination, plot, popover, progress,
+    questionnaire, radio, rating, resizable, scroll, searchable_list, select, separator, setting,
+    sheet, shimmer, sidebar, skeleton, slider, spinner, status_bar, stepper, switch, tab, table,
+    tag, text, time_field, toolbar, tooltip, tree, v_flex, v_resizable, v_virtual_list,
 };
 
 macro_rules! mark {
@@ -76,7 +90,8 @@ pub fn widget_assets() -> AssetRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::component::{IconName, IconNamed};
+    #[cfg(feature = "test-support")]
+    use gpui_kit as gpui;
 
     #[test]
     fn core_controls_resolve_their_state_and_action_marks() {
@@ -91,13 +106,70 @@ mod tests {
             assert!(assets.load(icon.path()).unwrap().starts_with(b"<svg"));
         }
     }
+
+    #[cfg(feature = "test-support")]
+    #[gpui_kit::test]
+    fn customized_checkbox_keeps_keyboard_and_accessibility_behavior(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use gpui_kit::test::TestWindowExt;
+        use gpui_kit::{
+            AppContext, Context, IntoElement, ParentElement, Render, StatefulInteractiveElement,
+            Styled, Window,
+        };
+
+        #[derive(Default)]
+        struct Form {
+            checked: bool,
+        }
+
+        impl Render for Form {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                v_flex()
+                    .gap_2()
+                    .child(
+                        checkbox::Checkbox::new("remember")
+                            .label("Remember me")
+                            .accessibility_label("Remember this device")
+                            .text_color(gpui_kit::rgb(0xaaaaaa))
+                            .checked(self.checked)
+                            .on_click(cx.listener(|form, checked, _, cx| {
+                                form.checked = *checked;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        checkbox::Checkbox::new("locked")
+                            .label("Locked setting")
+                            .disabled(true)
+                            .aria_disabled(true),
+                    )
+            }
+        }
+
+        cx.update(|app| {
+            crate::initialize(app, crate::ColorMode::Dark);
+            let (window, view) = crate::open_window_with(Default::default(), app, |_, cx| {
+                cx.new(|_| Form::default())
+            })
+            .unwrap();
+            window
+                .update(app, |_, window, app| {
+                    window.set_a11y_forced(true);
+                    window.render_frame(app);
+                    let tree = window.a11y_tree().unwrap();
+                    assert!(tree.nodes.iter().any(|(_, node)| {
+                        node.label() == Some("Remember this device") && node.toggled().is_some()
+                    }));
+                    assert!(tree.nodes.iter().any(|(_, node)| {
+                        node.label() == Some("Locked setting") && node.is_disabled()
+                    }));
+
+                    window.focus_next(app);
+                    window.press("space", app);
+                    assert!(view.read(app).checked);
+                })
+                .unwrap();
+        });
+    }
 }
-pub use gpui_kit::component::{
-    accordion, alert, attachment, avatar, badge, breadcrumb, bubble, button, calendar, carousel,
-    chart, checkbox, clipboard, collapsible, color_picker, combobox, command, date_picker,
-    description_list, dialog, dock, empty, form, group_box, hover_card, input, kbd, label, link,
-    list, marker, menu, message, message_scroller, native_menu, notification, pagination, plot,
-    popover, progress, questionnaire, radio, rating, resizable, scroll, searchable_list, select,
-    separator, setting, sheet, shimmer, sidebar, skeleton, slider, spinner, status_bar, stepper,
-    switch, tab, table, tag, text, time_field, toolbar, tooltip, tree,
-};

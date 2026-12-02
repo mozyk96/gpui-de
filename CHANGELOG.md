@@ -6,13 +6,13 @@
   GPU readback, with premultiplied alpha for compositing.
 - Drive timelines and inertia from GPUI render frames, compose clips on a
   shared timeline, and transfer drag velocity into inertia.
-- Supply geometric state and action marks for default widgets.
+- Supply geometric state and action marks for `component`-only builds.
 
 - Added `widgets` as a namespace for GPUI-CE Kit controls and layouts.
 - Added `application`, `initialize`, and `open_window_with` for custom
   application lifecycles and native window options.
-- Made the legacy icon source opt-in via `assets`; applications can supply
-  their own `AssetSource`.
+- Preserve the 0.1 icon catalog by default; applications can opt out with
+  `default-features = false` or supply their own `AssetSource`.
 - Added Linux Wayland layer-surface, panel and wallpaper window options.
 - Added Wayland workspace discovery, snapshots, and capability-gated actions
   through the standard `ext-workspace-v1` protocol.

@@ -139,9 +139,9 @@ impl LaunchOptions {
 
 /// Construct a GPUI application with the current platform backend.
 ///
-/// With widgets enabled, this installs geometric control marks. The opt-in
-/// `assets` feature installs GPUI Kit's legacy icon source instead. Replace
-/// either source with `Application::with_assets` to supply your own assets.
+/// This installs GPUI Kit's icon catalog when `assets` is enabled (the
+/// default), or geometric control marks with `component` alone. Replace the
+/// source with `Application::with_assets` to supply your own assets.
 /// Call [`initialize`] inside `Application::run`.
 ///
 /// On Android and iOS, construct the application with
