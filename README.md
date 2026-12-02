@@ -117,10 +117,12 @@ not need symbols in the distributed executable.
 
 ### API compatibility
 
-GPUI-DE is preparing its 1.0 API. The existing `gpui`, `base`, and `prelude`
-paths remain supported alongside the SDK modules. After 1.0, public API and
-re-exported types follow Rust semver; upstream upgrades that break existing
-callers require a GPUI-DE major release.
+The 1.0.0 source is staged locally. The existing `gpui`, `base`, and `prelude`
+paths and the default `component` and `assets` features remain supported.
+The 1.0 compatibility policy covers public GPUI-DE APIs, documented default
+behavior, and re-exported upstream types. Upstream changes that break those
+APIs require a GPUI-DE major release. See [ROADMAP.md](ROADMAP.md) for the
+remaining release gates.
 
 ### Android Activity integration
 

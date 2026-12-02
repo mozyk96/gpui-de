@@ -221,7 +221,7 @@ mod tests {
             });
             let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: None,
-                contents: &[1_f32, 0., 0., 1.].map(f32::to_le_bytes).as_flattened(),
+                contents: [1_f32, 0., 0., 1.].map(f32::to_le_bytes).as_flattened(),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {

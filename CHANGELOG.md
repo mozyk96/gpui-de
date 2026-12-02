@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (unreleased)
 
 - Present custom shader output in Linux and FreeBSD GPUI elements without
   GPU readback, with premultiplied alpha for compositing.

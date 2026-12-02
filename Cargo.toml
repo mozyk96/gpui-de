@@ -1,6 +1,6 @@
 [package]
 name = "gpui-de"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.95"
 description = "A practical toolkit for building native desktop applications with GPUI."
@@ -17,6 +17,7 @@ include = [
     "/examples/**/*.wgsl",
     "/Cargo.toml",
     "/README.md",
+    "/ROADMAP.md",
     "/CHANGELOG.md",
     "/LICENSE-APACHE",
     "/NOTICE",

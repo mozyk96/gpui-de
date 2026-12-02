@@ -18,7 +18,7 @@ fn main() -> gpui_de::gpui::Result<()> {
         let mut output = std::io::BufWriter::new(std::io::stdout().lock());
         write!(output, "P6\n{width} {height}\n255\n")?;
         let bgra = image.as_bytes(0).expect("a snapshot has one frame");
-        for pixel in bgra.chunks_exact(4) {
+        for pixel in bgra.as_chunks::<4>().0 {
             output.write_all(&[pixel[2], pixel[1], pixel[0]])?;
         }
         output.flush()?;

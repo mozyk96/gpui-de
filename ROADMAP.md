@@ -1,8 +1,9 @@
 # GPUI-DE 1.0 release checkpoint
 
 Goal: a native Rust UI SDK for Linux, Windows, and Android, preserving existing
-GPUI-DE call sites and the fluent GPUI element API. Keep the release unpublished
-until implementation and validation are complete.
+GPUI-DE call sites and the fluent GPUI element API. `Cargo.toml` and
+`CHANGELOG.md` stage 1.0.0 locally. Do not tag, push, or publish while the
+release gates below remain open.
 
 ## Progress
 
@@ -63,19 +64,26 @@ until implementation and validation are complete.
 - Android: `app::android_host` reuses GPUI-CE's Activity lifecycle bridge
   behind the `android-host` feature. `examples/android_host.rs` compiles
   the Rust UI entry point independently of APK packaging.
-- Verification: Linux unit tests, doctests and Rustdoc passed without opening
-  windows. Android `aarch64-linux-android` passed `cargo check --lib`. Windows
-  `x86_64-pc-windows-gnu` passed check-only using LLVM resource tools and
-  `GPUI_RENDER_ALLOW_MISSING_DXBC=1`; validate compiled DXBC and runtime on
-  Windows before release. `Cargo.lock` is generated locally and ignored.
-- Linux tray discovery was checked against Plasma's watcher without
-  registering an extra host. The Linux test run with headless Vulkan and
-  read-only live probes passed 21 tests and 16 doctests.
-- Linux release-size baseline: `cargo build --release --example minimal`
-  produced 58,439,496 bytes on this host. `nm -C` found no GPUI-DE shader,
-  clip, timeline, or inertia symbols in the example, which uses glass and a
-  button but does not call those APIs. A copy stripped with `objcopy
-  --strip-all` was 43,483,440 bytes (25.6% smaller).
+- Linux verification: headless Vulkan tests cover preview composition, reload,
+  presentation alpha and refraction; read-only Wayland and tray probes use the
+  running Plasma session. The probes create no surfaces and register no tray host.
+  The shader CLI recovered from an invalid atomic save and produced the
+  correct RGB frames before and after it. Linux Rustdoc passed with warnings
+  and missing docs denied; the 1.0 API has 21 doctests.
+- Cross-checks: Android `aarch64-linux-android` passed `cargo check --features
+  android-host --lib --examples`. Windows `x86_64-pc-windows-gnu` passed
+  `cargo check --lib --examples` with `llvm-windres`, `llvm-dlltool`, and
+  `GPUI_RENDER_ALLOW_MISSING_DXBC=1`. All-feature cross-checking stops at
+  Tree-sitter's C build without the respective MinGW or Android NDK compiler.
+  The Windows override is only for type checking. `Cargo.lock` is generated
+  locally and ignored.
+- Rust 1.95.0 checked the library and examples on Linux. The base-only and
+  component-only feature selections passed Linux checks as well.
+- Linux release size: `cargo build --release --example minimal` with the
+  compatible default assets produced 58,571,552 bytes on this host, or
+  43,585,200 bytes with `objcopy --strip-all`. `nm -C` found no GPUI-DE
+  shader or animation symbols in the example. The earlier `component`-only
+  baseline was 58,439,496 bytes unstripped.
 
 ## Design and upstream reuse
 
@@ -100,21 +108,26 @@ until implementation and validation are complete.
    bridges, styling precedence and widget behavior on each platform. The
    `component`-only default marks cover core controls; apps that use other
    Kit icons should keep the default `assets` feature or supply those icons.
-2. **Effects and shaders:** validate GPU previews in a live editor and add
-   an end-to-end reload example. GPUI-CE 0.3 does not expose programmable scene
-   passes or backdrop textures to applications; inline refractive glass,
-   distortion and custom scene shaders need an upstream hook or renderer
-   integration. Test Windows and Android GPU preview backends.
+2. **Effects and shaders:** validate GPU previews in a live editor and on
+   Windows and Android. GPUI-CE 0.3 does not expose programmable scene passes
+   or backdrop textures to applications. Inline refraction, distortion and
+   custom scene shaders need an upstream hook or renderer integration.
 3. **Animation:** verify input timing and frame pacing in a real window.
 4. **Desktop:** extend the existing Linux Layer Shell, input-region and
    fractional-scale backend. Verify roles, focus, monitor selection and VRR.
    Verify portal shortcuts, standard workspaces and tray actions on
    compatible backends. Tray hosting requires an existing StatusNotifierWatcher.
-   Keep COSMIC
-   extensions separate; leave COSMIC Comp unchanged.
-5. **Performance and release:** record startup, idle memory, minimal release
-   binary size, input latency and frame pacing baselines before optimization.
-   Verify dead-code elimination and lazy initialization. Finish Rustdoc and
-   compile examples, run focused Linux/Windows/Android checks, and conduct
-   interactive validation only with permission. Commit each completed milestone;
-   push once GitHub authentication is available.
+   Keep COSMIC extensions separate; leave COSMIC Comp unchanged.
+5. **Performance and release:** measure desktop startup, idle memory, input
+   latency and frame pacing in a real window. Use a native Windows build
+   with real DXBC output and a linked Android APK on a device or emulator.
+   Interactive validation requires permission. Keep the Git tag and registry
+   publication pending until these release gates are closed.
+
+## Local release artifact
+
+Run `cargo package --offline` from a clean checkout to build and verify
+`target/package/gpui-de-1.0.0.crate` using the cached dependency sources.
+The Cargo package contains the public examples, WGSL files, licenses,
+changelog, and this checkpoint. Package verification builds on the host
+platform; it does not exercise the platform release gates above.

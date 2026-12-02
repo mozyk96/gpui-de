@@ -196,7 +196,7 @@ mod tests {
             preview.update(&renderer).await.unwrap();
 
             let pixels = renderer.snapshot(&mut preview.target).await.unwrap();
-            for pixel in pixels.as_bytes(0).unwrap().chunks_exact(4) {
+            for pixel in pixels.as_bytes(0).unwrap().as_chunks::<4>().0 {
                 for (&actual, expected) in pixel.iter().zip([128, 0, 68, 128]) {
                     assert!(actual.abs_diff(expected) <= 1, "{pixel:?}");
                 }
