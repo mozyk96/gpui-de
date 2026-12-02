@@ -42,6 +42,8 @@ until implementation and validation are complete.
   refraction with unchanged pixels outside the lens.
 - Reload: `src/file_watch.rs` watches the parent directory and reports native
   file events for shader and animation reload, including atomic editor saves.
+  `PreviewProgram` validates editor text and compiles its replacement pipeline
+  before swapping the displayed version; a Vulkan test checks recovery.
 - Verification: Linux unit tests, doctests and Rustdoc passed without opening
   windows. Android `aarch64-linux-android` passed `cargo check --lib`. Windows
   `x86_64-pc-windows-gnu` passed check-only using LLVM resource tools and

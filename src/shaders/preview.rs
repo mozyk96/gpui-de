@@ -27,6 +27,9 @@ use std::{error::Error, fmt, sync::Arc, sync::mpsc};
 
 pub use wgpu;
 
+mod program;
+pub use program::{PreviewProgram, PreviewProgramError};
+
 /// Color format of every preview target.
 pub const PREVIEW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8UnormSrgb;
 
