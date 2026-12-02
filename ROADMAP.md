@@ -10,7 +10,8 @@ until implementation and validation are complete.
 - Startup and widgets: `src/app.rs` shares initialization across the simple and
   advanced paths; `src/widgets.rs` exposes the existing Kit implementations.
   Legacy paths and the explicit `assets` feature remain supported. The default
-  app no longer registers an embedded icon source.
+  app supplies built-in geometric state and action marks for core controls
+  without embedding an icon catalog.
 - Wayland: `src/desktop/wayland.rs` prepares validated layer dimensions and
   panel and wallpaper presets for the existing GPUI-CE backend. The Kit
   root paints the theme background; use a raw GPUI root for transparent
@@ -28,8 +29,10 @@ until implementation and validation are complete.
   Interactive item actions and DBusMenu integration are pending.
 - Motion: `src/animation/` adds a seekable, reversible playhead, precomputed
   samples, validated editable JSON clips with reload, and analytic inertial
-  motion with explicit collision response. `Glass` skips its filter at zero
-  radius.
+  motion with explicit collision response. `FrameClock` schedules GPUI
+  frames only while motion is active; `MotionGesture` transfers recent
+  motion into inertia. Clips can be sampled at offsets on a shared timeline.
+  `Glass` skips its filter at zero radius.
 - WGSL: `src/shaders.rs` and `src/shaders/file.rs` provide CPU-side validation,
   diagnostics, resource reflection, and on-demand reload with the last valid
   source retained. `src/shaders/preview.rs` adds offscreen fragment pipelines,
@@ -81,10 +84,8 @@ until implementation and validation are complete.
    passes or backdrop textures to applications; inline refractive glass,
    distortion and custom scene shaders need an upstream hook or renderer
    integration. Test Windows and Android GPU preview backends.
-3. **Animation:** reuse Kit timing, easing, keyframes, interpolation, springs,
-   transitions, and sequences. Build on the playhead and clips with GPUI
-   scheduling, gesture adapters, and multi-clip composition.
-   Verify window redraws stop when playback settles.
+3. **Animation:** verify the integrated GPUI redraw loop and input timing in a
+   live window; deterministic tests cover the SDK clock's stop behavior.
 4. **Desktop:** extend the existing Linux Layer Shell, input-region and
    fractional-scale backend. Verify roles, focus, monitor selection and VRR.
    Verify portal shortcuts, standard workspaces and tray actions on

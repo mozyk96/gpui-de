@@ -5,9 +5,13 @@ use gpui_kit::{
 use std::time::Duration;
 
 mod clip;
+mod frame;
+mod gesture;
 mod inertia;
 mod timeline;
 pub use clip::{AnimationClip, ClipDefinition, ClipError, ClipKeyframe, EasingDefinition};
+pub use frame::FrameClock;
+pub use gesture::MotionGesture;
 pub use inertia::{Inertia, InertiaConfig, InertiaError, InertiaSample};
 pub use timeline::{Timeline, TimelineDirection, bake_keyframes};
 

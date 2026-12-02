@@ -162,6 +162,20 @@ impl<T: Interpolate> AnimationClip<T> {
         Timeline::new(self.duration())
     }
 
+    /// Sample this clip on a shared timeline, starting at `offset`.
+    ///
+    /// The first sample is held before the clip starts and the final sample
+    /// after it ends. Zero-duration clips switch to their final sample at
+    /// `offset`. Use distinct offsets to sequence or overlap clips.
+    pub fn sample_at(&self, position: Duration, offset: Duration) -> T {
+        if position < offset {
+            return self.track.sample(0.);
+        }
+        let mut timeline = self.timeline();
+        timeline.seek(position - offset);
+        timeline.sample(self.track())
+    }
+
     /// Apply an edit after validation, preserving this clip if the edit is invalid.
     ///
     /// Existing playheads are independent. Call [`Timeline::set_duration`]

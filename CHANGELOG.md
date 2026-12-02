@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Drive timelines and inertia from GPUI render frames, compose clips on a
+  shared timeline, and transfer drag velocity into inertia.
+- Supply geometric state and action marks for default widgets.
+
 - Added `widgets` as a namespace for GPUI-CE Kit controls and layouts.
 - Added `application`, `initialize`, and `open_window_with` for custom
   application lifecycles and native window options.

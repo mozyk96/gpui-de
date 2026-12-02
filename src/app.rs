@@ -139,9 +139,10 @@ impl LaunchOptions {
 
 /// Construct a GPUI application with the current platform backend.
 ///
-/// When the opt-in `assets` feature is enabled, this installs GPUI Kit's
-/// legacy icon source. Replace it with `Application::with_assets` to supply
-/// your own assets. Call [`initialize`] inside `Application::run`.
+/// With widgets enabled, this installs geometric control marks. The opt-in
+/// `assets` feature installs GPUI Kit's legacy icon source instead. Replace
+/// either source with `Application::with_assets` to supply your own assets.
+/// Call [`initialize`] inside `Application::run`.
 ///
 /// On Android and iOS, construct the application with
 /// `Application::with_platform` and the host's platform backend instead.
@@ -150,6 +151,8 @@ pub fn application() -> Application {
     let app = gpui_kit::application();
     #[cfg(feature = "assets")]
     let app = app.with_assets(gpui_kit::assets::Assets);
+    #[cfg(all(feature = "component", not(feature = "assets")))]
+    let app = app.with_assets(crate::widgets::widget_assets());
     app
 }
 

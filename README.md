@@ -57,8 +57,9 @@ cargo run --example minimal
   filter. `animation` exposes entry effects and Kit motion primitives.
   Use `animation::Timeline` to scrub or reverse one or more keyframe tracks,
   or `animation::bake_keyframes` to precompute samples. `AnimationClip` loads
-  editable JSON tracks; `Inertia` moves a value from a gesture's release
-  position and velocity until it settles.
+  editable JSON tracks that can share a playhead. Use `MotionGesture` to
+  transfer drag velocity into `Inertia`, and `FrameClock` to drive playback
+  from GPUI render frames.
 - On Linux, `desktop::wayland` prepares Layer Shell options for panels,
   wallpapers, docks, launchers and overlays. Check the Wayland backend
   with `is_wayland`; the compositor must also advertise Layer Shell.
@@ -71,10 +72,10 @@ cargo run --example minimal
   metadata, icons, and actions.
 
 The default `component` feature enables widgets. Use
-`default-features = false` for the base-only layer. No icon pack is registered
-by default. Widgets that look up SVG paths need an application-provided
-`AssetSource`, installed with `Application::with_assets`. To restore the 0.1
-default icon source, explicitly enable `features = ["assets"]`.
+`default-features = false` for the base-only layer. Default applications
+register geometric control marks, such as checkbox ticks and disclosure
+arrows. Use `widgets::widget_assets` in a custom application or supply your
+own assets. Enable `features = ["assets"]` to use the 0.1 icon source.
 `tree-sitter` enables the Kit's optional language grammars and `test-support`
 enables upstream test APIs. Theme mode follows the system only at startup;
 call `theme::sync_system` to apply a later appearance change. Without

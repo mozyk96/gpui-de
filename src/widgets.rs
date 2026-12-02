@@ -14,15 +14,84 @@
 //! }
 //! ```
 //!
-//! No icon source is installed by default. For controls that use icon paths
-//! (such as a checkbox check mark), supply the required assets through
-//! `Application::with_assets`. An application can also pass SVG data directly
-//! to [`Icon::data`] wherever a widget accepts an `Icon`.
+//! [`widget_assets`] provides the marks used by core controls, such as the
+//! selected state of a checkbox and the disclosure arrow of a menu. For
+//! application-specific icons, pass SVG data directly to [`Icon::data`] or
+//! install your own assets with `Application::with_assets`.
+
+use gpui_kit::AssetRegistry;
+use std::borrow::Cow;
 
 pub use gpui_kit::component::{
     Disableable, Icon, Sizable, StyledExt, VirtualList, VirtualListScrollHandle, WindowExt, h_flex,
     h_resizable, h_virtual_list, v_flex, v_resizable, v_virtual_list,
 };
+
+macro_rules! mark {
+    ($path:literal) => {
+        concat!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d=""#,
+            $path,
+            r#""/></svg>"#,
+        )
+        .as_bytes()
+    };
+}
+
+const CONTROL_MARKS: &[(&str, &[u8])] = &[
+    ("check", mark!("M3 8.5l3 3 7-7")),
+    ("chevron-down", mark!("m4 6 4 4 4-4")),
+    ("chevron-left", mark!("m10 4-4 4 4 4")),
+    ("chevron-right", mark!("m6 4 4 4-4 4")),
+    ("chevron-up", mark!("m4 10 4-4 4 4")),
+    ("chevrons-up-down", mark!("m5 6 3-3 3 3M5 10l3 3 3-3")),
+    ("close", mark!("m4 4 8 8m0-8-8 8")),
+    ("ellipsis", mark!("M4 8h.1m3.9 0h.1m3.9 0h.1")),
+    ("loader", mark!("M8 2a6 6 0 1 1-6 6")),
+    ("minus", mark!("M3 8h10")),
+    ("plus", mark!("M3 8h10M8 3v10")),
+    (
+        "search",
+        mark!("M10.5 6.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0zm-.9 3.1 3.9 3.9"),
+    ),
+    ("window-close", mark!("m4 4 8 8m0-8-8 8")),
+    ("window-maximize", mark!("M4 4h8v8H4z")),
+    ("window-minimize", mark!("M4 10h8")),
+    ("window-restore", mark!("M4 6h6v6H4zM6 4h6v6")),
+];
+
+/// Build an asset registry with the built-in geometric control marks.
+///
+/// The default desktop application installs this registry when widgets are
+/// enabled and the legacy `assets` feature is off. For a custom or mobile
+/// application, pass it to `Application::with_assets`. Add other assets to
+/// the registry before installing it.
+pub fn widget_assets() -> AssetRegistry {
+    CONTROL_MARKS
+        .iter()
+        .map(|(name, svg)| (format!("icons/{name}.svg"), Cow::Borrowed(*svg)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::component::{IconName, IconNamed};
+
+    #[test]
+    fn core_controls_resolve_their_state_and_action_marks() {
+        let assets = widget_assets();
+        for icon in [
+            IconName::Check,
+            IconName::Close,
+            IconName::ChevronDown,
+            IconName::ChevronRight,
+            IconName::WindowClose,
+        ] {
+            assert!(assets.load(icon.path()).unwrap().starts_with(b"<svg"));
+        }
+    }
+}
 pub use gpui_kit::component::{
     accordion, alert, attachment, avatar, badge, breadcrumb, bubble, button, calendar, carousel,
     chart, checkbox, clipboard, collapsible, color_picker, combobox, command, date_picker,
