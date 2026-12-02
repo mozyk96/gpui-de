@@ -66,11 +66,14 @@ def main():
     # Keep the registry dependency graph and lock of the ordinary package clean.
     env["CARGO_TARGET_DIR"] = str(Path(metadata["target_directory"]))
     env["GPUI_DE_SCENE_BACKDROP"] = "1"
-    overlay = f"patch.crates-io.gpui_ce_wgpu.path={json.dumps(str(output))}"
+    patch_table = (
+        "\n[patch.crates-io]\n"
+        f"gpui_ce_wgpu = {{ path = {json.dumps(str(output), ensure_ascii=False)} }}\n"
+    )
     with tempfile.TemporaryDirectory(prefix="gpui-de-backdrop-build-", dir=output.parent) as directory:
         workspace = Path(directory)
         original = ROOT / "Cargo.toml"
-        (workspace / "Cargo.toml").write_bytes(original.read_bytes())
+        (workspace / "Cargo.toml").write_text(original.read_text() + patch_table)
         for name in ("src", "examples", "build.rs", "README.md", "LICENSE-APACHE", "NOTICE"):
             (workspace / name).symlink_to(ROOT / name)
         lock = (ROOT / "Cargo.lock").read_text()
@@ -85,13 +88,13 @@ def main():
         workspace_lock = workspace / "Cargo.lock"
         workspace_lock.write_text(lock)
         subprocess.run(
-            [cargo, "--config", overlay, "metadata", "--offline",
+            [cargo, "metadata", "--offline",
              "--format-version", "1", "--filter-platform", host],
             env=env, cwd=workspace, stdout=subprocess.DEVNULL, check=True,
         )
         if workspace_lock.read_text() != expected:
             sys.exit("the renderer overlay unexpectedly changed other locked dependencies")
-        return subprocess.call([cargo, "--config", overlay, *sys.argv[1:]], env=env, cwd=workspace)
+        return subprocess.call([cargo, *sys.argv[1:]], env=env, cwd=workspace)
 
 
 if __name__ == "__main__":

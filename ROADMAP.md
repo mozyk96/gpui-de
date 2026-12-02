@@ -24,7 +24,8 @@ release gates below remain open.
   A separate nested KWin 6.8.3 validated a 1200×900 wallpaper, a 1200×32
   panel, output selection and a Layer Shell OnDemand overlay receiving a
   real keyboard event. The ordinary application regained keyboard input
-  after returning from the overlay.
+  after returning from the overlay. The protocol trace confirmed the
+  wallpaper's empty input region.
 - Shortcuts: `src/desktop/global_shortcuts.rs` uses XDG Desktop Portal
   sessions on Linux, independently of the Wayland integration. Live binding
   and consent-dialog validation is pending.
@@ -146,6 +147,9 @@ release gates below remain open.
 3. **Animation:** measure physical input-to-display latency and test frame
    pacing on physical high-refresh and variable-refresh outputs.
 4. **Desktop:** validate fractional scale, multiple outputs, and physical VRR.
+   The isolated KWin virtual backend requested at scale 1.25 increased the
+   output dimensions but only sent `preferred_scale(120)` to GPUI, so it
+   did not exercise the fractional-scale path.
    Verify portal shortcuts, standard workspaces and tray actions on
    compatible backends. Tray hosting requires an existing StatusNotifierWatcher.
    Keep COSMIC extensions separate; leave COSMIC Comp unchanged.
