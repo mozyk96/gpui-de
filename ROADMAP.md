@@ -24,7 +24,11 @@ until implementation and validation are complete.
   radius.
 - WGSL: `src/shaders.rs` and `src/shaders/file.rs` provide CPU-side validation,
   diagnostics, resource reflection, and on-demand reload with the last valid
-  source retained. Naga is a dependency (MIT OR Apache-2.0); see `NOTICE`.
+  source retained. `src/shaders/preview.rs` adds offscreen fragment pipelines,
+  uniform and texture binding, composable targets and GPUI image capture.
+  `src/effects/liquid_glass.rs` uses these APIs for a rounded refractive lens.
+  Headless Vulkan tests passed two-pass composition, readback, and lens
+  refraction with unchanged pixels outside the lens.
 - Verification: Linux unit tests, doctests and Rustdoc passed without opening
   windows. Android `aarch64-linux-android` passed `cargo check --lib`. Windows
   `x86_64-pc-windows-gnu` passed check-only using LLVM resource tools and
@@ -59,11 +63,11 @@ until implementation and validation are complete.
    without bundled SVGs, styling precedence, and platform-specific behavior.
    Fill confirmed gaps with native elements. Audit exported types, existing
    callers, and semver policy before freezing names. Do not add a gallery.
-2. **Effects and shaders:** GPUI-CE 0.3 does not expose a programmable scene
-   pass. Determine the portable renderer hook or offscreen path first, then
-   implement uniform/texture binding, pass composition, effects, last-good
-   pipelines, file watching and editor preview rendering. Cover headless GPU
-   validation and per-backend limits.
+2. **Effects and shaders:** add file watching and editor conveniences on
+   top of offscreen previews. GPUI-CE 0.3 does not expose programmable scene
+   passes or backdrop textures to applications; inline refractive glass,
+   distortion and custom scene shaders need an upstream hook or renderer
+   integration. Test Windows and Android GPU preview backends.
 3. **Animation:** reuse Kit timing, easing, keyframes, interpolation, springs,
    transitions, and sequences. Build on the playhead and clips with GPUI
    scheduling, gesture adapters, multi-clip composition, and file watching.

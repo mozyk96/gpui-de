@@ -5,5 +5,8 @@ GPUI-CE fork of GPUI Kit / GPUI Component. These projects are licensed under
 Apache-2.0. Their respective copyright, license and third-party asset notices
 remain applicable.
 
-WGSL source validation uses Naga (part of wgpu), offered under the MIT or
-Apache-2.0 licenses: https://github.com/gfx-rs/wgpu/tree/trunk/naga
+WGSL validation and offscreen rendering use Naga and wgpu, offered under the
+MIT or Apache-2.0 licenses: https://github.com/gfx-rs/wgpu
+
+Linux Global Shortcuts integration uses ashpd, offered under the MIT license:
+https://github.com/bilelmoussaoui/ashpd

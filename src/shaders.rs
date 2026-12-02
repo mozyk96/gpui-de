@@ -4,8 +4,8 @@
 //! resource bindings and pipeline constants without creating a graphics
 //! device. [`ShaderFile`] can reload on demand, such as after an editor save
 //! or a file watcher event.
-//! Device features, binding layouts, pipeline creation, and drawing are the
-//! responsibility of the renderer consuming the validated source.
+//! On native platforms, `preview` renders these sources to images usable by
+//! GPUI. Device features and binding layouts are validated by that renderer.
 //!
 //! ```
 //! use gpui_de::shaders::{BindingKind, ShaderSource, ShaderStage};
@@ -28,6 +28,8 @@ use naga::{AddressSpace, ImageClass, StorageAccess, TypeInner};
 use std::{error::Error, fmt, sync::Arc};
 
 mod file;
+#[cfg(not(target_family = "wasm"))]
+pub mod preview;
 pub use file::{ShaderFile, ShaderFileError};
 
 /// Successfully parsed and validated WGSL source with its declared interface.

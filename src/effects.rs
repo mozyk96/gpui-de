@@ -5,6 +5,11 @@
 //! [`Styled::backdrop_blur`] for the pixels already painted behind it.
 use gpui_kit::{Div, Hsla, Pixels, Styled, div, hsla, px};
 
+#[cfg(not(target_family = "wasm"))]
+mod liquid_glass;
+#[cfg(not(target_family = "wasm"))]
+pub use liquid_glass::{LiquidGlass, LiquidGlassStyle};
+
 /// Preset glass tint.
 #[derive(Clone, Copy, Debug, Default)]
 pub enum GlassTint {

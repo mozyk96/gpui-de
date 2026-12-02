@@ -81,15 +81,18 @@ call `theme::sync_system` to apply a later appearance change. Without
 Backdrop blur samples previously drawn content **inside the window**, not
 arbitrary windows behind it. A transparent Linux window requests compositor
 blur, which depends on the compositor. Set `Glass::blur(px(0.))` for a
-translucent fallback. Liquid Glass is an appearance inspired by frosted glass,
-not a physical refraction effect. The size-based `grow_in` animation affects
-layout.
+translucent fallback. For an offscreen texture, `effects::LiquidGlass` adds
+edge refraction, blur, tint, and directional rim lighting. The size-based
+`grow_in` animation affects layout.
 
 `shaders::ShaderSource` validates WGSL on the CPU and exposes diagnostics,
 entry points, resource bindings, and pipeline constants. Call
 `shaders::ShaderFile::reload` after a save or a watcher notification to update
-an editor preview source while retaining the last valid version on failure.
-Rendering custom WGSL inside GPUI windows still requires renderer integration.
+the source while retaining the last valid version on failure. On native
+platforms, `shaders::preview::PreviewRenderer` compiles fragment shaders,
+binds wgpu resources, and composes passes offscreen. Capture the final target
+as a GPUI image to display it in an editor. Inline scene effects such as
+shader-based backdrop refraction still require GPUI renderer integration.
 
 ### Release binary size
 
