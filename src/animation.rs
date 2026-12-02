@@ -4,7 +4,11 @@ use gpui_kit::{
 };
 use std::time::Duration;
 
+mod clip;
+mod inertia;
 mod timeline;
+pub use clip::{AnimationClip, ClipDefinition, ClipError, ClipKeyframe, EasingDefinition};
+pub use inertia::{Inertia, InertiaConfig, InertiaError, InertiaSample};
 pub use timeline::{Timeline, TimelineDirection, bake_keyframes};
 
 /// Animate an element's opacity and vertical offset on entry.

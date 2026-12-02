@@ -56,7 +56,9 @@ cargo run --example minimal
 - `Glass` creates a rounded translucent surface using GPUI's backdrop
   filter. `animation` exposes entry effects and Kit motion primitives.
   Use `animation::Timeline` to scrub or reverse one or more keyframe tracks,
-  or `animation::bake_keyframes` to precompute samples.
+  or `animation::bake_keyframes` to precompute samples. `AnimationClip` loads
+  editable JSON tracks; `Inertia` moves a value from a gesture's release
+  position and velocity until it settles.
 - On Linux, `desktop::wayland` prepares Layer Shell options for panels,
   wallpapers, docks, launchers and overlays. Check the Wayland backend
   with `is_wayland`; the compositor must also advertise Layer Shell.

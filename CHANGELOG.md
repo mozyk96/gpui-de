@@ -13,6 +13,9 @@
 - Skip the backdrop filter for zero-radius glass surfaces.
 - Added CPU-side WGSL validation, editor diagnostics, resource inspection, and
   file reload that preserves the last valid source on failure.
+- Added editable versioned JSON animation clips, preview, and reload.
+- Added frame-rate-independent gesture inertia with friction, interruption,
+  and application-defined bounce points.
 
 ## 0.1.0
 

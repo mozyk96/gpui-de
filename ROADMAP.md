@@ -15,9 +15,10 @@ until implementation and validation are complete.
   panel and wallpaper presets for the existing GPUI-CE backend. The Kit
   root paints the theme background; use a raw GPUI root for transparent
   shell surfaces. Live compositor validation is pending.
-- Motion: `src/animation/timeline.rs` adds a caller-driven playhead with
-  editing and preview controls, reversible playback, and precomputed samples
-  using Kit keyframe interpolation. `Glass` skips its filter at zero radius.
+- Motion: `src/animation/` adds a seekable, reversible playhead, precomputed
+  samples, validated editable JSON clips with reload, and analytic inertial
+  motion with explicit collision response. `Glass` skips its filter at zero
+  radius.
 - WGSL: `src/shaders.rs` and `src/shaders/file.rs` provide CPU-side validation,
   diagnostics, resource reflection, and on-demand reload with the last valid
   source retained. Naga is a dependency (MIT OR Apache-2.0); see `NOTICE`.
@@ -26,6 +27,10 @@ until implementation and validation are complete.
   `x86_64-pc-windows-gnu` passed check-only using LLVM resource tools and
   `GPUI_RENDER_ALLOW_MISSING_DXBC=1`; validate compiled DXBC and runtime on
   Windows before release. `Cargo.lock` is generated locally and ignored.
+- Linux release-size baseline: `cargo build --release --example minimal`
+  produced 58,439,496 bytes on this host. `nm -C` found no GPUI-DE shader,
+  clip, timeline, or inertia symbols in the example, which uses glass and a
+  button but does not call those APIs.
 
 ## Design and upstream reuse
 
@@ -56,9 +61,9 @@ until implementation and validation are complete.
    pipelines, file watching and editor preview rendering. Cover headless GPU
    validation and per-backend limits.
 3. **Animation:** reuse Kit timing, easing, keyframes, interpolation, springs,
-   transitions, and sequences. Build on the clock-independent playhead with
-   GPUI scheduling, gesture/inertia integration, composition, file formats
-   and reload. Verify redraws stop when playback settles.
+   transitions, and sequences. Build on the playhead and clips with GPUI
+   scheduling, gesture adapters, multi-clip composition, and file watching.
+   Verify window redraws stop when playback settles.
 4. **Desktop:** extend the existing Linux Layer Shell, input-region and
    fractional-scale backend. Verify roles, focus, monitor selection and VRR.
    Add global shortcuts, workspaces and tray through separately scoped
