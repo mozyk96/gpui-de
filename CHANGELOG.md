@@ -14,6 +14,8 @@
 - Preserve the 0.1 icon catalog by default; applications can opt out with
   `default-features = false` or supply their own `AssetSource`.
 - Added Linux Wayland layer-surface, panel and wallpaper window options.
+- Added read-only Layer Shell version discovery and checked raw window
+  creation, including the version check for on-demand keyboard input.
 - Added Wayland workspace discovery, snapshots, and capability-gated actions
   through the standard `ext-workspace-v1` protocol.
 - Added Linux global shortcut sessions through XDG Desktop Portal.

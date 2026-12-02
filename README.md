@@ -61,9 +61,9 @@ cargo run --example minimal
   transfer drag velocity into `Inertia`, and `FrameClock` to drive playback
   from GPUI render frames.
 - On Linux, `desktop::wayland` prepares Layer Shell options for panels,
-  wallpapers, docks, launchers and overlays. Check the Wayland backend
-  with `is_wayland`; the compositor must also advertise Layer Shell.
-  Open through `App::open_window` for surfaces that paint their own alpha.
+  wallpapers, docks, launchers and overlays. `layer_shell_version` queries
+  the compositor without creating a surface. Use `open_layer_window` to
+  open a raw GPUI surface with a protocol-version check and its own alpha.
   `desktop::wayland::workspaces` discovers and controls workspaces where the
   compositor advertises `ext-workspace-v1`.
   `desktop::global_shortcuts` binds user-configurable shortcuts through

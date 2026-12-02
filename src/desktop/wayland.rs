@@ -1,9 +1,9 @@
 //! Linux Wayland surface roles.
 //!
 //! Layer Shell is an optional `zwlr_layer_shell_v1` compositor protocol.
-//! Check [`is_wayland`] before opening a layer window. A Wayland compositor
-//! that does not advertise Layer Shell returns [`LayerShellNotSupportedError`]
-//! from the window-opening call.
+//! Use [`open_layer_window`] to verify the protocol before creating a raw
+//! layer window, or [`layer_shell_version`] to inspect the compositor before
+//! choosing your surface roles.
 //!
 //! Use [`App::open_window`] when you want to paint the entire surface yourself,
 //! including its alpha channel. The styled Kit root installed by
@@ -20,9 +20,16 @@
 //! assert!(!options.focus);
 //! ```
 
-use gpui_kit::{App, Bounds, LinuxWindowBackground, Pixels, Size, WindowBounds, WindowKind};
-use gpui_kit::{WindowOptions, point, px, size};
+use gpui_kit::{
+    App, Bounds, Entity, LinuxWindowBackground, Pixels, Render, Size, Window, WindowBounds,
+    WindowHandle, WindowKind, WindowOptions, point, px, size,
+};
 use std::fmt;
+use wayland_client::{
+    Connection, Dispatch, QueueHandle,
+    globals::{GlobalListContents, registry_queue_init},
+    protocol::wl_registry,
+};
 
 pub mod workspaces;
 
@@ -36,6 +43,75 @@ pub use gpui_kit::layer_shell::{
 /// has an X11 display. It does not test whether Layer Shell is advertised.
 pub fn is_wayland(cx: &App) -> bool {
     cx.compositor_name() == "Wayland"
+}
+
+/// Query the Layer Shell version advertised by the environment's Wayland server.
+///
+/// Returns `Ok(None)` if the server does not advertise Layer Shell, or an
+/// error if the registry could not be read. This performs a round trip on a
+/// separate connection and does not create a surface.
+pub fn layer_shell_version() -> gpui_kit::Result<Option<u32>> {
+    let connection = Connection::connect_to_env()?;
+    let (globals, _) = registry_queue_init::<RegistryProbe>(&connection)?;
+    Ok(globals.contents().with_list(|globals| {
+        globals
+            .iter()
+            .filter(|global| global.interface == "zwlr_layer_shell_v1")
+            .map(|global| global.version)
+            .max()
+    }))
+}
+
+struct RegistryProbe;
+
+impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for RegistryProbe {
+    fn event(
+        _: &mut Self,
+        _: &wl_registry::WlRegistry,
+        _: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+/// Open a raw layer window on the active Wayland backend.
+///
+/// Use options from [`panel_options`], [`wallpaper_options`], or
+/// [`layer_surface_options`]. `OnDemand` is rejected before opening a window
+/// if the compositor only advertises versions 1 through 3. This matters
+/// because sending that keyboard mode to an older compositor can disconnect
+/// the application. The capability check uses the environment's Wayland
+/// socket; keep the same Wayland environment used to start the application.
+///
+/// The builder returns the raw GPUI root, including its background and alpha.
+/// For a pointer-transparent wallpaper, call `window.set_input_region(Some(&[]))`
+/// in the builder. Set `options.display_id` before opening to select an output.
+pub fn open_layer_window<V: Render>(
+    options: WindowOptions,
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
+) -> gpui_kit::Result<WindowHandle<V>> {
+    anyhow::ensure!(is_wayland(cx), "layer windows require the Wayland backend");
+    let WindowKind::LayerShell(layer) = &options.kind else {
+        anyhow::bail!("expected Layer Shell window options");
+    };
+    let version = layer_shell_version()?.ok_or(LayerShellNotSupportedError)?;
+    validate_layer_protocol(layer, version)?;
+    cx.open_window(options, build)
+}
+
+fn validate_layer_protocol(layer: &LayerShellOptions, version: u32) -> gpui_kit::Result<()> {
+    anyhow::ensure!(
+        !layer.namespace.contains('\0'),
+        "layer namespace contains a null byte"
+    );
+    anyhow::ensure!(
+        layer.keyboard_interactivity != KeyboardInteractivity::OnDemand || version >= 4,
+        "on-demand keyboard interactivity needs Layer Shell version 4 or later (compositor advertises {version})"
+    );
+    Ok(())
 }
 
 /// An output edge that a panel spans and reserves.
@@ -194,5 +270,22 @@ mod tests {
         }
         let unanchored = LayerShellOptions::default();
         assert!(layer_surface_options(unanchored, size(px(0.), px(40.))).is_err());
+    }
+
+    #[test]
+    fn gates_on_demand_keyboard_input_at_protocol_version_four() {
+        let layer =
+            LayerShellOptions::default().keyboard_interactivity(KeyboardInteractivity::OnDemand);
+        assert!(validate_layer_protocol(&layer, 3).is_err());
+        assert!(validate_layer_protocol(&layer, 4).is_ok());
+    }
+
+    #[test]
+    #[ignore = "requires a Wayland server; creates no surfaces"]
+    fn reads_layer_shell_version_without_creating_a_surface() {
+        if let Some(version) = layer_shell_version().unwrap() {
+            assert!(version > 0);
+            eprintln!("compositor advertises Layer Shell version {version}");
+        }
     }
 }

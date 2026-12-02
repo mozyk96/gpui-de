@@ -16,9 +16,11 @@ until implementation and validation are complete.
   semantics on a styled, controlled Checkbox. Kit 0.3 needs explicit
   `aria_disabled(true)` to announce a disabled Checkbox.
 - Wayland: `src/desktop/wayland.rs` prepares validated layer dimensions and
-  panel and wallpaper presets for the existing GPUI-CE backend. The Kit
-  root paints the theme background; use a raw GPUI root for transparent
-  shell surfaces. Live compositor validation is pending.
+  panel and wallpaper presets for the existing GPUI-CE backend.
+  `layer_shell_version` reported v5 on Plasma without creating a surface.
+  `open_layer_window` checks for Layer Shell v4 before requesting on-demand
+  keyboard input and installs a raw GPUI root for transparent surfaces.
+  Surface behavior on a live compositor is pending.
 - Shortcuts: `src/desktop/global_shortcuts.rs` uses XDG Desktop Portal
   sessions on Linux, independently of the Wayland integration. Live binding
   and consent-dialog validation is pending.
