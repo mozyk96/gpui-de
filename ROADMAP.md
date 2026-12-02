@@ -110,19 +110,21 @@ release gates below remain open.
   The Windows override is only for type checking.
 - Rust 1.95.0 checked the library and examples on Linux. The base-only and
   component-only feature selections passed Linux checks as well.
-- Linux release size: `cargo build --release --example minimal` with the
-  compatible default assets produced 58,571,552 bytes on this host, or
-  43,585,200 bytes with `objcopy --strip-all`. `nm -C` found no GPUI-DE
-  shader or animation symbols in the example. The earlier `component`-only
-  baseline was 58,439,496 bytes unstripped.
+- Linux release size: the current vendored build of
+  `cargo build --release --example minimal` with default assets produced
+  59,328,400 bytes on this host, or 44,110,080 bytes with
+  `objcopy --strip-all`. `nm -C` found no GPUI-DE shader or animation
+  symbols in the example. The earlier `component`-only baseline was
+  58,439,496 bytes unstripped; the embedded backend accounts for the
+  current difference.
 - Patched Linux release measurements, nested KWin at 60 Hz: startup to
   GPUI's first frame callback 1,016 ms, injected keyboard event to observed
   callback marker 11.01 ms, handler to callback 9.70 ms. Across 121
   animation intervals, p50 was 16.70 ms, p95 was 17.69 ms, and the maximum
   was 18.74 ms. A five-second idle sample showed zero process CPU ticks and
   zero reported GPU engine time, with 166,424 KiB RSS and 111,023 KiB PSS.
-  The patched `minimal` was 58,577,752 bytes (43,590,320 stripped);
-  `live_validation` was 59,856,800 bytes (44,490,288 stripped).
+  The earlier patched `minimal` was 58,577,752 bytes (43,590,320 stripped)
+  and `live_validation` was 59,856,800 bytes (44,490,288 stripped).
   These are single-host observations; latency ends before display scanout.
 
 ## Design and upstream reuse
