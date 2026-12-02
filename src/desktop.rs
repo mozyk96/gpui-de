@@ -5,4 +5,6 @@
 //! that module.
 
 #[cfg(target_os = "linux")]
+pub mod global_shortcuts;
+#[cfg(target_os = "linux")]
 pub mod wayland;

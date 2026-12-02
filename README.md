@@ -63,6 +63,8 @@ cargo run --example minimal
   wallpapers, docks, launchers and overlays. Check the Wayland backend
   with `is_wayland`; the compositor must also advertise Layer Shell.
   Open through `App::open_window` for surfaces that paint their own alpha.
+  `desktop::global_shortcuts` binds user-configurable shortcuts through
+  XDG Desktop Portal on Linux.
 
 The default `component` feature enables widgets. Use
 `default-features = false` for the base-only layer. No icon pack is registered
@@ -88,6 +90,13 @@ entry points, resource bindings, and pipeline constants. Call
 `shaders::ShaderFile::reload` after a save or a watcher notification to update
 an editor preview source while retaining the last valid version on failure.
 Rendering custom WGSL inside GPUI windows still requires renderer integration.
+
+### Release binary size
+
+GPUI-DE does not initialize the shader or animation helpers unless you call
+them. The default release linker drops unreferenced helper code. When shipping
+an application, set `strip = "symbols"` in its `[profile.release]` if you do
+not need symbols in the distributed executable.
 
 ## License and attribution
 

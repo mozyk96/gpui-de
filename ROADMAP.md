@@ -15,6 +15,9 @@ until implementation and validation are complete.
   panel and wallpaper presets for the existing GPUI-CE backend. The Kit
   root paints the theme background; use a raw GPUI root for transparent
   shell surfaces. Live compositor validation is pending.
+- Shortcuts: `src/desktop/global_shortcuts.rs` uses XDG Desktop Portal
+  sessions on Linux, independently of the Wayland integration. Live binding
+  and consent-dialog validation is pending.
 - Motion: `src/animation/` adds a seekable, reversible playhead, precomputed
   samples, validated editable JSON clips with reload, and analytic inertial
   motion with explicit collision response. `Glass` skips its filter at zero
@@ -30,7 +33,8 @@ until implementation and validation are complete.
 - Linux release-size baseline: `cargo build --release --example minimal`
   produced 58,439,496 bytes on this host. `nm -C` found no GPUI-DE shader,
   clip, timeline, or inertia symbols in the example, which uses glass and a
-  button but does not call those APIs.
+  button but does not call those APIs. A copy stripped with `objcopy
+  --strip-all` was 43,483,440 bytes (25.6% smaller).
 
 ## Design and upstream reuse
 
@@ -66,8 +70,8 @@ until implementation and validation are complete.
    Verify window redraws stop when playback settles.
 4. **Desktop:** extend the existing Linux Layer Shell, input-region and
    fractional-scale backend. Verify roles, focus, monitor selection and VRR.
-   Add global shortcuts, workspaces and tray through separately scoped
-   protocol or service integrations. Keep COSMIC-specific handling separate;
+   Verify portal shortcuts and add workspaces and tray through separately
+   scoped protocol or service integrations. Keep COSMIC-specific handling separate;
    leave COSMIC Comp unchanged.
 5. **Performance and release:** record startup, idle memory, minimal release
    binary size, input latency and frame pacing baselines before optimization.
