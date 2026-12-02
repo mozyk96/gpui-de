@@ -40,6 +40,9 @@ const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const ITEM: &str = "org.kde.StatusNotifierItem";
 static NEXT_HOST: AtomicU64 = AtomicU64::new(1);
 
+mod menu;
+pub use menu::{TrayMenu, TrayMenuItem, TrayMenuLayout};
+
 /// A StatusNotifier item address reported by the watcher.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TrayItemId {
@@ -219,6 +222,24 @@ impl TrayItem {
     pub async fn menu_path(&self) -> Result<Option<String>, TrayError> {
         let menu: OwnedObjectPath = self.proxy.get_property("Menu").await?;
         Ok((menu.as_str() != "/").then(|| menu.as_str().to_owned()))
+    }
+
+    /// Connect to the item's exported DBusMenu for rendering it in your own panel.
+    ///
+    /// Returns `None` if the item advertises no menu. Such items may still
+    /// implement [`Self::context_menu`].
+    pub async fn menu(&self) -> Result<Option<TrayMenu>, TrayError> {
+        let Some(path) = self.menu_path().await? else {
+            return Ok(None);
+        };
+        let proxy = new_proxy(
+            self.proxy.connection(),
+            self.proxy.destination().as_str().to_owned(),
+            path,
+            "com.canonical.dbusmenu",
+        )
+        .await?;
+        Ok(Some(TrayMenu::new(proxy)))
     }
 
     /// Whether the primary action should show a menu instead of activating.

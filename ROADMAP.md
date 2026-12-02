@@ -26,7 +26,9 @@ until implementation and validation are complete.
   compositor.
 - Tray: `src/desktop/tray.rs` connects to the existing StatusNotifierWatcher,
   registers a host, and handles item metadata, pixmaps, updates and actions.
-  Interactive item actions and DBusMenu integration are pending.
+  `TrayItem::menu` adds DBusMenu layout, update subscriptions, and event
+  forwarding for panels that render their own menus. Live item actions are
+  pending.
 - Motion: `src/animation/` adds a seekable, reversible playhead, precomputed
   samples, validated editable JSON clips with reload, and analytic inertial
   motion with explicit collision response. `FrameClock` schedules GPUI
@@ -91,8 +93,8 @@ until implementation and validation are complete.
 4. **Desktop:** extend the existing Linux Layer Shell, input-region and
    fractional-scale backend. Verify roles, focus, monitor selection and VRR.
    Verify portal shortcuts, standard workspaces and tray actions on
-   compatible backends. Finish DBusMenu integration and determine whether
-   LumiOS needs to provide its own StatusNotifierWatcher. Keep COSMIC
+   compatible backends. Tray hosting requires an existing StatusNotifierWatcher.
+   Keep COSMIC
    extensions separate; leave COSMIC Comp unchanged.
 5. **Performance and release:** record startup, idle memory, minimal release
    binary size, input latency and frame pacing baselines before optimization.
