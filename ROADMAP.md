@@ -1,9 +1,9 @@
 # GPUI-DE 1.0 release checkpoint
 
 Goal: a native Rust UI SDK for Linux, Windows, and Android, preserving existing
-GPUI-DE call sites and the fluent GPUI element API. `Cargo.toml` and
-`CHANGELOG.md` stage 1.0.0 locally. Do not tag, push, or publish while the
-release gates below remain open.
+GPUI-DE call sites and the fluent GPUI element API. Version `1.0.0` is released
+with Linux x86_64 (Wayland) runtime-verified; the remaining cross-platform and
+live-desktop validation gates below are tracked for post-1.0 verification.
 
 ## Progress
 
@@ -183,10 +183,9 @@ release gates below remain open.
    Verify portal shortcuts, standard workspaces and tray actions on
    compatible backends. Tray hosting requires an existing StatusNotifierWatcher.
    Keep COSMIC extensions separate; leave COSMIC Comp unchanged.
-5. **Release:** run the native Windows workflow with real DXBC output and
-   the linked Android APK on a device or emulator. Keep the Git tag and
-   registry publication pending until the platform validation gates are
-   closed.
+5. **Post-1.0 platform validation:** run the native Windows workflow with real
+   DXBC output and the linked Android APK on a device or emulator, and verify
+   FreeBSD runtime.
 
 ## Local release artifact
 

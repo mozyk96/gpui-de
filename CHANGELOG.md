@@ -1,7 +1,10 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-12-02)
 
+- First stable release. Linux x86_64 on Wayland is runtime-verified; FreeBSD,
+  Windows, and Android keep their existing implementations but their native
+  runtime validation remains open. See `README.md` for the support matrix.
 - Reuse the scene lens parameter buffer and bind group across animated
   Liquid Glass bounds, optics, and tint changes instead of allocating a new
   GPU buffer on every frame, with a distinct reusable slot for each lens

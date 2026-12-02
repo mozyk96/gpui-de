@@ -22,6 +22,7 @@ include = [
     "/validation/**/*.ps1",
     "/validation/**/*.xml",
     "/README.md",
+    "/RELEASE_NOTES.md",
     "/ROADMAP.md",
     "/CHANGELOG.md",
     "/LICENSE-APACHE",

@@ -41,6 +41,26 @@ cargo run --example shader_preview -- examples/gradient.wgsl > gradient.ppm
 The shader example runs without a window. Pass `--watch` to append a PPM
 frame after each accepted save; compilation errors are printed to stderr.
 
+## Platform support
+
+GPUI-DE 1.0.0 keeps every existing platform implementation. The support
+levels below describe what was actually verified for this release; they are
+not a reduction of the compiled platforms. See
+[RELEASE_NOTES.md](RELEASE_NOTES.md) for the release summary and
+[ROADMAP.md](ROADMAP.md) for the remaining validation work.
+
+| Target | Status in 1.0.0 |
+|---|---|
+| Linux x86_64 (Wayland) | **Runtime-verified.** 134 tests, 10 ignored GPU/Wayland/tray tests, 22 doctests, Clippy and Rustdoc passed. A nested KWin 6.8.3 session validated windows, layer surfaces, the scene backdrop pass, Liquid Glass pixels, an inherited `WAYLAND_SOCKET`, keyboard input and shader reload. |
+| Linux x86_64 (X11) | Built and unit-tested through the shared GPUI-CE Linux backend. Live validation targeted Wayland; a dedicated X11 runtime pass was not part of this release. |
+| FreeBSD | The Linux/FreeBSD WGPU backend and the scene hooks compile from the shared sources. **Runtime not verified** because no FreeBSD host was available. |
+| Windows x86_64 | The library and examples type-check with `x86_64-pc-windows-gnu`. The MSVC DXBC workflow is provided, but a native MSVC build and the Windows runtime were **not verified** for this release. Windows Direct3D does not expose the Linux/FreeBSD scene hook. |
+| Android aarch64 | The library, `android-host` feature and examples type-check with `aarch64-linux-android`. The signed NativeActivity APK workflow is provided, but APK execution on a device or emulator was **not verified** for this release. |
+
+“Runtime not verified” means the code is present and compile-checked where
+noted, but the release was not exercised on that host. Treat those targets as
+supported in source with post-1.0 validation pending.
+
 ## API
 
 - `run` and `LaunchOptions` initialize GPUI, the theme, and a desktop window.
@@ -129,12 +149,14 @@ not need symbols in the distributed executable.
 
 ### API compatibility
 
-The 1.0.0 source is staged locally. The existing `gpui`, `base`, and `prelude`
-paths and the default `component` and `assets` features remain supported.
+GPUI-DE 1.0.0 is the first stable release; see
+[RELEASE_NOTES.md](RELEASE_NOTES.md) for its support matrix and known
+limitations. The existing `gpui`, `base`, and `prelude` paths and the default
+`component` and `assets` features remain supported.
 The 1.0 compatibility policy covers public GPUI-DE APIs, documented default
 behavior, and re-exported upstream types. Upstream changes that break those
 APIs require a GPUI-DE major release. See [ROADMAP.md](ROADMAP.md) for the
-remaining release gates.
+remaining post-1.0 validation and upstream work.
 
 ### Android Activity integration
 
