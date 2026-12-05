@@ -38,8 +38,8 @@ The standard Glide build compiles the Linux/FreeBSD backend recorded in
 snapshot at each effect boundary. A custom pass
 receives the current layer, separate from its destination, and executes in
 GPUI draw order. The snapshot is layer-local inside isolated filter groups.
-The current path copies the whole target per effect, and the lens clips writes
-to its bounds and the current GPUI content mask. The existing `Glass` and
+The renderer copies the clipped region and its sampling margin. The lens
+also clips writes to its bounds and the current GPUI content mask. The existing `Glass` and
 offscreen `LiquidGlass` APIs are still available.
 
 `SceneLiquidGlass::paint` is called from a GPUI canvas paint callback. Draw

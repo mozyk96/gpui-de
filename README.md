@@ -1,9 +1,15 @@
 # Glide
 
-Glide is a small Rust toolkit for native desktop applications. It builds
-on GPUI Community Edition and its compatible GPUI Kit, retaining access to
-their full APIs while providing straightforward startup, dock and glass
-helpers.
+Glide is a Rust UI framework built on GPUI Community Edition. Define UI in
+`.gld` and connect it to Rust state and actions, or use the native Rust API
+directly.
+
+[English Book](docs/en/book.md) · [Українська](docs/uk/book.md) ·
+[Русский](docs/ru/book.md) · [Rust API reference](https://docs.rs/glide-ui)
+
+Run `cargo run --example glide_gallery` to explore controls, responsive
+layout, theming, and effects. Add `-- --watch` to use Hot Reload. Build and
+check the local HTML documentation site with `bash validation/docs.sh`.
 
 ## Installation
 

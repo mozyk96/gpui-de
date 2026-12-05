@@ -1,0 +1,30 @@
+theme Midnight {
+    window: "#111622"
+    surface: "#1d2636"
+    foreground: "#e8f0ff"
+    muted: "#adbdd7"
+    accent: "#8ccbf1"
+}
+
+style card {
+    background: $theme.surface
+    padding: 18
+    radius: 12
+    shadow: true
+    gap: 10
+}
+
+component SectionTitle {
+    prop title: "Section"
+    Text { text: $title; font-size: 20; color: $theme.accent }
+}
+
+component Feature {
+    prop title: "Feature"
+    prop description: ""
+    Column {
+        gap: 3
+        Text { text: $title }
+        Text { text: $description; color: $theme.muted }
+    }
+}

@@ -1,10 +1,9 @@
 //! # Glide
 //!
-//! `glide-ui` is a small, opinionated layer on top of the
-//! [GPUI Community Edition](https://github.com/gpui-ce/gpui-ce) toolkit. It
-//! packages application startup, theming, dock layouts, animation helpers and
-//! a reusable glass effect so a native desktop app can be started in
-//! a few dozen lines.
+//! Glide is a Rust UI framework built on
+//! [GPUI Community Edition](https://github.com/gpui-ce/gpui-ce).
+//! Describe a window with [`gld`] and handle actions in Rust, or build
+//! directly with the native GPUI element API.
 //!
 //! It deliberately stays close to GPUI: every helper returns ordinary GPUI
 //! elements, and the full GPUI and GPUI Kit APIs remain reachable.
@@ -45,10 +44,13 @@ pub use gpui_kit::base;
 
 pub mod animation;
 pub mod app;
+#[cfg(feature = "component")]
+pub mod book;
 pub mod desktop;
 pub mod effects;
 #[cfg(not(target_family = "wasm"))]
 pub mod file_watch;
+pub mod gld;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod native;
 #[cfg(feature = "component")]

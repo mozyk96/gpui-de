@@ -1,0 +1,573 @@
+use super::{Diagnostic, Document, Resolved, State, Value, Viewport};
+mod catalog;
+mod controls;
+
+use crate::{
+    Glass,
+    gpui::{
+        AnyElement, App, Context, Hsla, SharedString, Window, div, linear_color_stop,
+        linear_gradient, prelude::*, px, rgb, rgb_to_hsla, rgba,
+    },
+    widgets::{Disableable, button::Button, checkbox::Checkbox, progress::Progress},
+};
+use controls::{Control, Controls};
+use std::{collections::BTreeMap, path::Path, rc::Rc, time::Duration};
+
+/// An event sent by a `.gld` control to its registered Rust handler.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Action {
+    /// Name used in the control's action property.
+    pub name: String,
+    /// Value associated with the event, such as a checkbox's new state.
+    pub value: Option<Value>,
+}
+
+type Handler = Rc<dyn Fn(Action, &mut State, &mut Window, &mut App)>;
+type Factory =
+    Rc<dyn Fn(&Resolved, Vec<AnyElement>, &mut Window, &mut Context<View>) -> AnyElement>;
+
+/// A native GPUI view backed by a `.gld` document and Rust-owned state.
+pub struct View {
+    document: Document,
+    state: State,
+    theme: Option<String>,
+    actions: BTreeMap<String, Handler>,
+    factories: BTreeMap<String, Factory>,
+    viewport: Option<Viewport>,
+    controls: Controls,
+    #[cfg(not(target_family = "wasm"))]
+    pub(super) watch: Option<crate::gpui::Task<()>>,
+}
+
+impl View {
+    /// Create a view from a document, initially with empty Rust state.
+    pub fn new(document: Document) -> Self {
+        Self {
+            document,
+            state: State::new(),
+            theme: None,
+            actions: BTreeMap::new(),
+            factories: BTreeMap::new(),
+            viewport: None,
+            controls: Controls::new(),
+            #[cfg(not(target_family = "wasm"))]
+            watch: None,
+        }
+    }
+
+    /// Load the document and its imports from disk.
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, Diagnostic> {
+        Document::load(path).map(Self::new)
+    }
+
+    /// Set a value before installing the view in a window.
+    pub fn with_state(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.state.insert(name.into(), value.into());
+        self
+    }
+
+    /// Select the initial theme by its `.gld` name.
+    pub fn with_theme(mut self, name: impl Into<String>) -> Self {
+        self.theme = Some(name.into());
+        self
+    }
+
+    /// Register a handler for a named control action.
+    ///
+    /// The view redraws after this handler returns. Keep mutations on the
+    /// UI thread; use an entity update to deliver asynchronous results.
+    pub fn on(
+        mut self,
+        name: impl Into<String>,
+        handler: impl Fn(Action, &mut State, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.actions.insert(name.into(), Rc::new(handler));
+        self
+    }
+
+    /// Register a Rust element factory for a custom `.gld` element type.
+    ///
+    /// The callback owns the rendered children and can use any native
+    /// widget, effect, or canvas. Registering a built-in name replaces its
+    /// renderer, so the factory is responsible for interaction and semantics.
+    pub fn component(
+        mut self,
+        name: impl Into<String>,
+        factory: impl Fn(&Resolved, Vec<AnyElement>, &mut Window, &mut Context<Self>) -> AnyElement
+        + 'static,
+    ) -> Self {
+        self.factories.insert(name.into(), Rc::new(factory));
+        self
+    }
+
+    /// Read the current Rust state.
+    pub fn state(&self) -> &State {
+        &self.state
+    }
+
+    /// Update state from Rust and invalidate the rendered view.
+    pub fn update_state(&mut self, cx: &mut Context<Self>, update: impl FnOnce(&mut State)) {
+        update(&mut self.state);
+        cx.notify();
+    }
+
+    /// Select a theme or clear the current selection.
+    pub fn set_theme(&mut self, theme: Option<String>, cx: &mut Context<Self>) {
+        self.theme = theme;
+        cx.notify();
+    }
+
+    /// Send a named action from Rust or a custom component.
+    ///
+    /// Returns an error when no handler has been registered for `action.name`.
+    pub fn dispatch(
+        &mut self,
+        action: Action,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), Diagnostic> {
+        let handler = self.actions.get(&action.name).ok_or_else(|| {
+            Diagnostic::new(
+                "<action>",
+                1,
+                1,
+                format!("unknown action '{}'", action.name),
+            )
+        })?;
+        handler(action, &mut self.state, window, cx);
+        cx.notify();
+        Ok(())
+    }
+
+    /// Validate and replace the document while preserving Rust state and callbacks.
+    ///
+    /// The candidate is checked at the current viewport when the view has
+    /// rendered. Before the first render, the next render checks the
+    /// document against the actual window size.
+    pub fn replace_document(
+        &mut self,
+        document: Document,
+        cx: &mut Context<Self>,
+    ) -> Result<(), Diagnostic> {
+        if let Some(viewport) = self.viewport {
+            self.resolve(&document, viewport)?;
+        }
+        self.document = document;
+        cx.notify();
+        Ok(())
+    }
+
+    fn resolve(&self, document: &Document, viewport: Viewport) -> Result<Resolved, Diagnostic> {
+        let root = document.resolve(&self.state, viewport, self.theme.as_deref())?;
+        self.validate(&root)?;
+        Ok(root)
+    }
+
+    fn validate(&self, node: &Resolved) -> Result<(), Diagnostic> {
+        if !self.factories.contains_key(node.kind()) {
+            let properties = node.properties();
+            let specific = match node.kind() {
+                "Row" | "Column" | "Panel" | "List" | "Scroll" => &["gap"][..],
+                "Glass" => &["gap", "blur"][..],
+                "Text" => &["text", "font-size"][..],
+                "Button" => &["text", "on-click", "value", "disabled"][..],
+                "Checkbox" => &["text", "on-change", "checked", "disabled"][..],
+                "Input" => &["text", "value", "placeholder", "on-change", "disabled"][..],
+                "Slider" => &["value", "on-change", "disabled"][..],
+                "Tabs" => &["items", "selected", "on-change"][..],
+                "Menu" => &["text", "items", "on-change", "disabled"][..],
+                "Table" => &["text", "columns", "rows"][..],
+                "Separator" => &[][..],
+                "Progress" => &["value"][..],
+                "Spacer" => &[][..],
+                kind => return Err(node.error(format!("unknown element '{kind}'"))),
+            };
+            for (property, value) in properties {
+                if !specific.contains(&property.as_str()) && !LAYOUT.contains(&property.as_str()) {
+                    return Err(
+                        node.error(format!("unknown property '{property}' on {}", node.kind()))
+                    );
+                }
+                let valid = match property.as_str() {
+                    "gap" | "padding" | "width" | "height" | "radius" | "font-size" | "blur" => {
+                        matches!(value, Value::Number(number) if *number >= 0. && (*number as f32).is_finite())
+                    }
+                    "fade-in-ms" => matches!(
+                        value,
+                        Value::Number(number) if Duration::try_from_secs_f64(number / 1000.).is_ok()
+                    ),
+                    "full" | "grow" | "shadow" | "disabled" | "checked" => {
+                        matches!(value, Value::Bool(_))
+                    }
+                    "background" | "color" | "gradient-end" => {
+                        matches!(value, Value::Text(text) if color(text).is_some())
+                    }
+                    "gradient-angle" => {
+                        matches!(value, Value::Number(value) if (*value as f32).is_finite())
+                    }
+                    "text" => matches!(value, Value::Text(_) | Value::Number(_) | Value::Bool(_)),
+                    "placeholder" => matches!(value, Value::Text(_)),
+                    "on-click" | "on-change" => {
+                        let Value::Text(action) = value else {
+                            return Err(node.error(format!("'{property}' requires an action name")));
+                        };
+                        if !self.actions.contains_key(action) {
+                            return Err(node.error(format!("unknown action '{action}'")));
+                        }
+                        true
+                    }
+                    "value" if matches!(node.kind(), "Progress" | "Slider") => {
+                        matches!(value, Value::Number(number) if (0. ..= 100.).contains(number))
+                    }
+                    "value" if node.kind() == "Input" => matches!(value, Value::Text(_)),
+                    _ => true,
+                };
+                if !valid {
+                    return Err(
+                        node.error(format!("invalid value for '{property}' on {}", node.kind()))
+                    );
+                }
+            }
+            if matches!(
+                node.kind(),
+                "Text"
+                    | "Button"
+                    | "Checkbox"
+                    | "Input"
+                    | "Slider"
+                    | "Progress"
+                    | "Spacer"
+                    | "Tabs"
+                    | "Menu"
+                    | "Table"
+                    | "Separator"
+            ) && !node.children().is_empty()
+            {
+                return Err(node.error(format!("{} cannot contain children", node.kind())));
+            }
+            if matches!(
+                node.kind(),
+                "Text" | "Button" | "Checkbox" | "Input" | "Menu" | "Table"
+            ) && !properties.contains_key("text")
+            {
+                return Err(node.error(format!("{} requires a 'text' property", node.kind())));
+            }
+            if node.kind() == "Progress" && !properties.contains_key("value") {
+                return Err(node.error("Progress requires a 'value' between 0 and 100"));
+            }
+            if properties.contains_key("gradient-end")
+                && (!properties.contains_key("background") || node.kind() == "Glass")
+            {
+                return Err(
+                    node.error("'gradient-end' requires a background on a non-Glass element")
+                );
+            }
+            if properties.contains_key("gradient-angle") && !properties.contains_key("gradient-end")
+            {
+                return Err(node.error("'gradient-angle' requires 'gradient-end'"));
+            }
+            catalog::validate(node)?;
+        }
+        for child in node.children() {
+            self.validate(child)?;
+        }
+        Ok(())
+    }
+
+    fn render_node(
+        &mut self,
+        node: &Resolved,
+        parent: &str,
+        previous_controls: &mut Controls,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let path = format!("{parent}{}:{}", node.key().len(), node.key());
+        let children: Vec<_> = node
+            .children()
+            .iter()
+            .map(|child| self.render_node(child, &path, previous_controls, window, cx))
+            .collect();
+        if let Some(factory) = self.factories.get(node.kind()).cloned() {
+            return factory(node, children, window, cx);
+        }
+        let properties = node.properties();
+        let id = SharedString::from(node.key().to_owned());
+        let body = match node.kind() {
+            "Row" => div().flex().flex_row().flex_wrap(),
+            "Column" | "Panel" | "List" | "Scroll" => div().flex().flex_col(),
+            "Glass" => {
+                let mut glass = Glass::dark();
+                if let Some(blur) = number(properties, "blur") {
+                    glass = glass.blur(px(blur));
+                }
+                if let Some(radius) = number(properties, "radius") {
+                    glass = glass.radius(px(radius));
+                }
+                if let Some(tint) = property_color(properties, "background") {
+                    glass = glass.tint(tint);
+                }
+                glass.build().flex().flex_col()
+            }
+            "Text" => {
+                let mut text = div().child(label(properties));
+                if let Some(size) = number(properties, "font-size") {
+                    text = text.text_size(px(size));
+                }
+                text
+            }
+            "Button" => {
+                let mut button = Button::new("control")
+                    .label(label(properties))
+                    .disabled(flag(properties, "disabled"));
+                if let Some(name) = text(properties, "on-click") {
+                    let action = Action {
+                        name: name.into(),
+                        value: properties.get("value").cloned(),
+                    };
+                    let handler = self.actions[name].clone();
+                    button = button.on_click(cx.listener(move |view, _, window, cx| {
+                        handler(action.clone(), &mut view.state, window, cx);
+                        cx.notify();
+                    }));
+                }
+                div().child(button)
+            }
+            "Checkbox" => {
+                let disabled = flag(properties, "disabled");
+                let mut checkbox = Checkbox::new("control")
+                    .label(label(properties))
+                    .checked(flag(properties, "checked"))
+                    .disabled(disabled)
+                    .aria_disabled(disabled);
+                if let Some(name) = text(properties, "on-change") {
+                    let name = name.to_owned();
+                    let handler = self.actions[&name].clone();
+                    checkbox = checkbox.on_click(cx.listener(move |view, checked, window, cx| {
+                        handler(
+                            Action {
+                                name: name.clone(),
+                                value: Some(Value::Bool(*checked)),
+                            },
+                            &mut view.state,
+                            window,
+                            cx,
+                        );
+                        cx.notify();
+                    }));
+                }
+                div().child(checkbox)
+            }
+            "Progress" => div().child(
+                Progress::new("control")
+                    .value(number(properties, "value").expect("validated progress value")),
+            ),
+            "Input" | "Slider" => {
+                let previous = previous_controls.remove(&path);
+                let (control, element) = Control::render(node, &path, previous, window, cx);
+                self.controls.insert(path.clone(), control);
+                div().child(element)
+            }
+            "Tabs" | "Menu" | "Table" | "Separator" => div().child(self.render_catalog(node, cx)),
+            "Spacer" => div(),
+            _ => unreachable!("only validated nodes are rendered"),
+        };
+        let mut body = layout(body, properties, node.kind() != "Glass").id(id);
+        if node.kind() == "Scroll" {
+            body = body.overflow_y_scroll();
+        }
+        let body = body.children(children);
+        if let Some(Value::Number(milliseconds)) = properties.get("fade-in-ms")
+            && *milliseconds > 0.
+        {
+            return crate::animation::fade_in(
+                body,
+                SharedString::from(path),
+                Duration::from_secs_f64(*milliseconds / 1000.),
+            )
+            .into_any_element();
+        }
+        body.into_any_element()
+    }
+}
+
+impl Render for View {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let size = window.viewport_size();
+        let viewport = Viewport::new(f32::from(size.width).into(), f32::from(size.height).into());
+        self.viewport = Some(viewport);
+        match self.resolve(&self.document, viewport) {
+            Ok(root) => {
+                let mut previous_controls = std::mem::take(&mut self.controls);
+                self.render_node(&root, "", &mut previous_controls, window, cx)
+            }
+            Err(error) => div().p(px(16.)).child(error.to_string()).into_any_element(),
+        }
+    }
+}
+
+const LAYOUT: &[&str] = &[
+    "padding",
+    "width",
+    "height",
+    "radius",
+    "full",
+    "grow",
+    "shadow",
+    "background",
+    "color",
+    "gradient-end",
+    "gradient-angle",
+    "fade-in-ms",
+];
+
+fn layout(
+    mut body: crate::gpui::Div,
+    properties: &State,
+    paint_background: bool,
+) -> crate::gpui::Div {
+    if flag(properties, "full") {
+        body = body.size_full();
+    }
+    if let Some(width) = number(properties, "width") {
+        body = body.w(px(width));
+    }
+    if let Some(height) = number(properties, "height") {
+        body = body.h(px(height));
+    }
+    if let Some(padding) = number(properties, "padding") {
+        body = body.p(px(padding));
+    }
+    if let Some(radius) = number(properties, "radius") {
+        body = body.rounded(px(radius));
+    }
+    if let Some(gap) = number(properties, "gap") {
+        body = body.gap(px(gap));
+    }
+    if flag(properties, "grow") {
+        body = body.flex_grow(1.);
+    }
+    if flag(properties, "shadow") {
+        body = body.shadow_md();
+    }
+    if paint_background && let Some(background) = property_color(properties, "background") {
+        body = match property_color(properties, "gradient-end") {
+            Some(end) => body.bg(linear_gradient(
+                number(properties, "gradient-angle").unwrap_or(90.),
+                linear_color_stop(background, 0.),
+                linear_color_stop(end, 1.),
+            )),
+            None => body.bg(background),
+        };
+    }
+    if let Some(color) = property_color(properties, "color") {
+        body = body.text_color(color);
+    }
+    body
+}
+
+fn label(properties: &State) -> SharedString {
+    match &properties["text"] {
+        Value::Text(text) => text.clone().into(),
+        Value::Number(number) => number.to_string().into(),
+        Value::Bool(flag) => flag.to_string().into(),
+        _ => unreachable!("validated label"),
+    }
+}
+
+fn text<'a>(properties: &'a State, name: &str) -> Option<&'a str> {
+    match properties.get(name)? {
+        Value::Text(value) => Some(value),
+        _ => None,
+    }
+}
+
+fn number(properties: &State, name: &str) -> Option<f32> {
+    match properties.get(name)? {
+        Value::Number(value) => Some(*value as f32),
+        _ => None,
+    }
+}
+
+fn flag(properties: &State, name: &str) -> bool {
+    properties.get(name) == Some(&Value::Bool(true))
+}
+
+fn property_color(properties: &State, name: &str) -> Option<Hsla> {
+    color(text(properties, name)?)
+}
+
+fn color(text: &str) -> Option<Hsla> {
+    let text = text.strip_prefix('#')?;
+    if !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let hex = u32::from_str_radix(text, 16).ok()?;
+    match text.len() {
+        6 => Some(rgb_to_hsla(rgb(hex))),
+        8 => Some(rgb_to_hsla(rgba(hex))),
+        _ => None,
+    }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use super::*;
+    use crate::gpui::{AppContext, TestAppContext, test::TestWindowExt};
+    use gpui_kit as gpui;
+    use std::cell::Cell;
+
+    #[gpui_kit::test]
+    fn renders_rust_components_and_preserves_state_on_failed_reload(cx: &mut TestAppContext) {
+        let document = Document::parse(
+            r#"Column {
+                Button { text: "Increment"; on-click: "increment" }
+                CustomLabel { count: $count }
+            }"#,
+        )
+        .unwrap();
+        let rendered = Rc::new(Cell::new(None));
+        let readout = rendered.clone();
+        let ui = View::new(document)
+            .with_state("count", 0.)
+            .on("increment", |_, state, _, _| {
+                let Value::Number(count) = state["count"] else {
+                    unreachable!()
+                };
+                state.insert("count".into(), (count + 1.).into());
+            })
+            .component("CustomLabel", move |node, _, _, _| {
+                let Value::Number(count) = node.properties()["count"] else {
+                    unreachable!()
+                };
+                rendered.set(Some(count));
+                div().child(count.to_string()).into_any_element()
+            });
+        cx.update(|app| {
+            crate::initialize(app, crate::ColorMode::Dark);
+            let (window, view) =
+                crate::open_window_with(Default::default(), app, |_, cx| cx.new(|_| ui)).unwrap();
+            window
+                .update(app, |_, window, app| {
+                    window.render_frame(app);
+                    assert_eq!(readout.get(), Some(0.));
+                    view.update(app, |view, cx| {
+                        view.dispatch(
+                            Action {
+                                name: "increment".into(),
+                                value: None,
+                            },
+                            window,
+                            cx,
+                        )
+                        .unwrap();
+                        let invalid = Document::parse("Unknown {}").unwrap();
+                        assert!(view.replace_document(invalid, cx).is_err());
+                    });
+                    window.render_frame(app);
+                    assert_eq!(readout.get(), Some(1.));
+                })
+                .unwrap();
+        });
+    }
+}

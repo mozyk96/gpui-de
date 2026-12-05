@@ -1,0 +1,75 @@
+import "components.gld"
+
+Scroll {
+    full: true
+    padding: 24
+    gap: 18
+    background: $theme.window
+    color: $theme.foreground
+
+    Panel {
+        padding: 22
+        gap: 8
+        radius: 14
+        background: "#243e65"
+        gradient-end: "#395553"
+        Text { text: "Glide Gallery"; font-size: 36 }
+        Text { text: "Native controls, declarative layout, and custom drawing." }
+        if $viewport.width < 620 {
+            Text { text: "Compact layout"; color: $theme.muted }
+        } else {
+            Text { text: "Wide layout · Resize the window to see the breakpoint"; color: $theme.muted }
+        }
+    }
+
+    Panel {
+        style: "card"
+        SectionTitle { title: "Controls and state" }
+        Text { text: "Project name" }
+        Input { text: "Project name"; placeholder: "Type a name"; value: $name; on-change: "name" }
+        Checkbox { text: "Show typed name"; checked: $show-name; on-change: "show-name" }
+        if $show-name {
+            Text { text: $name; color: $theme.accent }
+        }
+        Text { text: "Progress" }
+        Slider { value: $progress; on-change: "progress" }
+        Progress { value: $progress }
+        Row {
+            gap: 8
+            Button { text: "Open dialog"; on-click: "dialog" }
+            Button { text: "Show notification"; on-click: "notification" }
+            Button { text: "Reverse the list"; on-click: "reverse" }
+        }
+    }
+
+    Panel {
+        style: "card"
+        SectionTitle { title: "Components and keyed rows" }
+        Tabs { items: $sections; selected: $section; on-change: "section" }
+        Menu { text: "Jump to section"; items: $sections; on-change: "section" }
+        Separator {}
+        if $section < 1 {
+            List {
+                gap: 8
+                fade-in-ms: 180
+                for feature in $features key $feature.id {
+                    Feature { title: $feature.title; description: $feature.description }
+                }
+            }
+        } else {
+            Table { text: "Glide capabilities"; columns: $headings; rows: $rows; fade-in-ms: 180 }
+        }
+    }
+
+    Panel {
+        style: "card"
+        SectionTitle { title: "Materials and custom drawing" }
+        Optics {
+            Glass {
+                padding: 14; radius: 16; blur: 18; background: "#202b45aa"
+                Text { text: "Translucent glass"; color: "#ffffff" }
+            }
+        }
+        Text { text: $optics-description; color: $theme.muted }
+    }
+}

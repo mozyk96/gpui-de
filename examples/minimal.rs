@@ -61,9 +61,7 @@ fn main() {
     }
 
     glide_ui::run(
-        LaunchOptions::new("Glide counter")
-            .dark()
-            .size(700., 480.),
+        LaunchOptions::new("Glide counter").dark().size(700., 480.),
         |_, cx| cx.new(|_| Counter { count: 0 }),
     );
 }

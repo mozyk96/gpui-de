@@ -1,0 +1,110 @@
+# The Glide Book
+
+## 1. Build your first window
+
+Use Rust 1.95 or newer. In a Cargo project, add `glide-ui` at version `1.0.0`. On Linux, install your distribution's Wayland, X11, fontconfig, and graphics development packages.
+
+Save this program as `src/main.rs` and run `cargo run` from a desktop session. Select **Add one**. The text starts at `0` and changes to `1`. Select the button again using Tab and Space.
+
+```rust,no_run
+use glide_ui::{LaunchOptions, gld::{Document, Value, View}, prelude::*};
+
+fn main() -> Result<(), glide_ui::gld::Diagnostic> {
+    let document = Document::parse(r#"
+        Column { padding: 20; gap: 8
+            Text { text: $count }
+            Button { text: "Add one"; on-click: "increment" }
+        }
+    "#)?;
+    let view = View::new(document).with_state("count", 0.)
+        .on("increment", |_, state, _, _| {
+            if let Value::Number(count) = state["count"] {
+                state.insert("count".into(), (count + 1.).into());
+            }
+        });
+    # #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    glide_ui::run(LaunchOptions::new("Counter"), |_, app| app.new(|_| view));
+    Ok(())
+}
+```
+
+Exercise: change the increment to `2.` and the button text to `"Add two"`. If the view reports an unknown action, check that the string in `on-click` matches `View::on`.
+
+## 2. Bind controls and use a breakpoint
+
+Put editable application data in Rust state. In the Gallery, an `Input` reads `value: $name` and sends text to the Rust handler in `on-change`. The handler writes the text to `name`, updating dependent elements. Omit `value` for an input that retains its own draft while mounted.
+
+Resize the Gallery below 620 logical pixels. The `if $viewport.width < 620` branch changes the caption. `Row` wraps and `Column` stacks children. Use `Scroll` with a constrained height or `full: true` when content can grow beyond the window. Exercise: add an `else` branch to a checkbox-controlled section.
+
+## 3. Reuse parts and work on files
+
+Place shared components, styles, and themes in another `.gld` file and import it by relative path. Keep one root in the entry document. Use `View::load` for disk UI and `Document::embedded` with `include_str!` for distribution. Embedded documents do not need the source files or a watcher at runtime; they are parsed when loaded.
+
+Run `cargo run --example glide_gallery -- --watch` from the repository. Edit a label in `examples/gallery/components.gld`, save, and see it change without resetting the slider. To check error recovery, omit a closing brace, save, then fix it. The terminal reports the invalid save; the previous view remains visible. Use `cargo run --release --example glide_gallery` to exercise the embedded path.
+
+## 4. Extend the native view
+
+Use `View::component` to render a resolved element with Rust. The factory gets properties, rendered children, and the GPUI window and view context. It can return a styled control, canvas, or custom element. Use `View::dispatch` to send named actions from a factory; handle its error when an action isn't registered.
+
+Use `application`, `initialize`, and `open_window_with` for custom startup and multiple windows. Use `desktop::wayland::open_layer_window` on a compositor with the necessary Layer Shell protocol for docks, panels, wallpapers, and overlays. To keep an app entirely in Rust, implement `Render` and use the `prelude` and `widgets` modules.
+
+## 5. `.gld` reference
+
+| Construct | Syntax and meaning |
+|---|---|
+| Element | `Column { Text { text: "Hello" } }`. Names are case-sensitive; properties use `name: expression` and optional `;`. |
+| Names and comments | Names begin with an ASCII letter or `_`; subsequent characters can include digits and `-`. `//` starts a line comment outside strings. |
+| Values | Double-quoted JSON strings, finite decimal numbers (including exponent notation), `true`, `false`, or bindings. Rust also supplies lists and records. |
+| Binding | `$name` reads a value; `$row.title` traverses record fields. `$viewport.width` and `$viewport.height` use logical pixels. `<` compares two numbers and yields a boolean. |
+| Condition | `if $ready { Text { text: "Ready" } } else { Text { text: "Waiting" } }`. `else` is optional; only the chosen branch is evaluated. |
+| List | `for row in $rows key $row.id { Text { text: $row.title } }`. Keys must be unique text or finite numbers within the loop. Use a persistent data ID when rows can reorder. |
+| Import | `import "parts.gld"`. Imported files declare components, styles, or themes. Import cycles and duplicate definitions produce diagnostics. |
+| Component | `component Heading { prop title: "Untitled"; Text { text: $title } }`. Use `Heading { title: "Settings" }` and declare a default for each property. Use a Rust factory when you need custom child content or native behavior. |
+| Style | `style body { padding: 12 }` and `Panel { style: "body" }`. Explicit properties override style defaults. |
+| Theme | `theme Night { text: "#eeeeee" }`. Select it with `with_theme("Night")` and read `$theme.text`. |
+
+## 6. Component and effect catalog
+
+<svg viewBox="0 0 460 88" width="460" role="img" aria-label="Input, progress and glass control examples">
+<rect width="460" height="88" rx="12" fill="#182333"/><rect x="20" y="24" width="125" height="40" rx="8" fill="#304563"/>
+<rect x="168" y="37" width="124" height="14" rx="7" fill="#3f5672"/><rect x="168" y="37" width="62" height="14" rx="7" fill="#9bd7ff"/>
+<circle cx="354" cy="39" r="25" fill="#a77ae5"/><rect x="337" y="22" width="97" height="44" rx="14" fill="#92d8dd" fill-opacity=".6"/>
+</svg>
+
+| Element | Specific properties |
+|---|---|
+| `Row`, `Column`, `Panel`, `List`, `Scroll` | `gap`; containers accept children. `.gld` lists render their rows eagerly; use the native virtual list for large collections. |
+| `Text` | `text` (text, number, or boolean), `font-size` |
+| `Button` | `text`, `disabled`, `on-click`, optional action `value` |
+| `Checkbox` | `text`, `disabled`, `checked`, `on-change` emits a boolean |
+| `Input` | `text` supplies the accessible name, `placeholder`, `disabled`, `value`, `on-change` emits text. Add a visible `Text` label. |
+| `Slider` | `disabled`, `value` from 0 to 100, `on-change` emits a number |
+| `Progress` | Required `value` from 0 to 100 |
+| `Tabs` | `items` (list of text labels), `selected` (zero-based index), `on-change` emits the index. Use it with `if` to show the selected section. |
+| `Menu` | `text`, `items` (list of text labels), `disabled`; `on-change` emits a zero-based index |
+| `Table` | `text` names the table for assistive technology; `columns` is a list of headings; `rows` is a list of lists with one text, number, or boolean per column |
+| `Separator` | Horizontal rule |
+| `Spacer` | Use `width`, `height`, or `grow` |
+| `Glass` | `gap`, `blur`, `radius`, `background` tint; accepts children |
+
+All built-ins accept `padding`, `width`, `height`, `radius`, `full`, `grow`, `shadow`, `background`, and `color`. Lengths are logical pixels. Colors use `#RRGGBB` or `#RRGGBBAA`. For a two-stop gradient, set `background`, `gradient-end`, and optionally `gradient-angle` (degrees, default `90`) on a non-`Glass` element.
+
+Use `fade-in-ms: 180` for an entry transition. Set it to `0` or bind it to a Rust preference that supplies `0` when reduced motion is enabled.
+
+For dialogs, notifications, dock layouts, interactive data tables, and virtual lists, use the corresponding `widgets` modules in Rust. `effects::SceneLiquidGlass` uses the current scene layer on Linux and FreeBSD; `effects::LiquidGlass` takes an offscreen texture. `shaders` exposes WGSL validation and preview. Use `animation` for timelines, springs, and motion gestures. Canvas draws using the same GPUI window as the other elements.
+
+## 7. Cookbook, platform support, and migration
+
+- **Add a dialog.** Register a button action, call `widgets::WindowExt::open_dialog` from the handler, and return a dialog with a title and content. The Gallery has a runnable example.
+- **Inspect a shader.** Run `cargo run --example shader_preview -- examples/gradient.wgsl > gradient.ppm`. Open the PPM to see the first frame. If compilation fails, use the emitted WGSL source diagnostic.
+- **Add an extra window.** Use `open_window` with a fresh `View` and `LaunchOptions`. Share application state using a Rust entity when both windows need to edit the same model.
+- **Troubleshoot reload.** Check the filename and imports in a diagnostic. A candidate is evaluated at the current viewport; test alternate branches by resizing and changing state.
+- **Migrate from GPUI-DE.** Change `gpui-de` in Cargo to `glide-ui` and Rust imports from `gpui_de` to `glide_ui`. The native API remains available; migrate one view at a time.
+
+Desktop uses the existing GPUI backend. Linux and FreeBSD have the vendored WGPU scene extensions; Windows and macOS use their upstream native backends. Android uses the Activity bridge with the `android-host` feature. Inspect the release verification record for tested targets. iOS and WebAssembly have no verified Glide application host. iOS needs a supported window and lifecycle integration; the Web needs an event loop, text/IME and accessibility adapters, and renderer integration for browser surfaces.
+
+## 8. Architecture and Rust API
+
+`Document` parses and loads a source graph. `Document::resolve` evaluates it with a `State`, `Viewport`, and optional named theme. The `Resolved` tree is independent of a window. `View` validates built-in properties, renders using GPUI, and invalidates the entity after an action. Its retained native inputs and sliders use tree identity; `View::replace_document` validates before replacing a running document.
+
+Read the Rust API entries in the generated rustdoc for `gld`, `app`, `widgets`, `effects`, `animation`, `shaders`, and `desktop`. For a complete working application, read `examples/glide_gallery.rs` and the two `.gld` files in `examples/gallery`.

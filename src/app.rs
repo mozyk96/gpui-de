@@ -154,8 +154,9 @@ impl LaunchOptions {
 /// Construct a GPUI application with the current platform backend.
 ///
 /// This installs GPUI Kit's icon catalog when `assets` is enabled (the
-/// default), or geometric control marks with `component` alone. Replace the
-/// source with `Application::with_assets` to supply your own assets.
+/// default), or geometric control marks with `component` alone. The browser
+/// asset catalog serves icons from `/assets/` on the app's origin. Replace
+/// the source with `Application::with_assets` to supply your own assets.
 /// Call [`initialize`] inside `Application::run`.
 ///
 /// On Linux and FreeBSD this selects Glide's WGPU backend, which supports
@@ -170,8 +171,10 @@ pub fn application() -> Application {
     let app = Application::with_platform(crate::native::platform::current_platform(false));
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     let app = gpui_kit::application();
-    #[cfg(feature = "assets")]
+    #[cfg(all(feature = "assets", not(target_family = "wasm")))]
     let app = app.with_assets(gpui_kit::assets::Assets);
+    #[cfg(all(feature = "assets", target_family = "wasm"))]
+    let app = app.with_assets(gpui_kit::assets::Assets::default());
     #[cfg(all(feature = "component", not(feature = "assets")))]
     let app = app.with_assets(crate::widgets::widget_assets());
     app
