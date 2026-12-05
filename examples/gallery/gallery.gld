@@ -24,6 +24,82 @@ Scroll {
 
     Panel {
         style: "card"
+        on-pinch: "adjust-opacity"
+        SectionTitle { title: "Liquid Glass" }
+        Text { text: $optics-description; color: $theme.muted }
+        Optics {
+            Glass {
+                glass: $glass-preset
+                width: 282; height: 105; padding: 26; radius: 42
+                blur: $glass-blur
+                refraction: $glass-refraction
+                opacity: $glass-opacity; spring-opacity: true
+                if $glass-dark-label {
+                    Text { text: "Liquid Glass"; font-size: 20; color: "#131824" }
+                } else {
+                    Text { text: "Liquid Glass"; font-size: 20; color: "#ffffff" }
+                }
+            }
+        }
+        Row {
+            gap: 8
+            Button { text: "Regular"; on-click: "glass-preset"; value: "regular" }
+            Button { text: "Clear"; on-click: "glass-preset"; value: "clear" }
+            Button { text: "Frosted"; on-click: "glass-preset"; value: "frosted" }
+            Button { text: "Thick"; on-click: "glass-preset"; value: "thick" }
+            Button { text: "Smoked"; on-click: "glass-preset"; value: "smoked" }
+            Button { text: "Readable"; on-click: "glass-preset"; value: "readable" }
+        }
+        Row {
+            gap: 6
+            Text { text: "Blur (px):" }
+            Text { text: $glass-blur }
+        }
+        Slider { bind: "glass-blur" }
+        Row {
+            gap: 6
+            Text { text: "Refraction (px):" }
+            Text { text: $glass-refraction }
+        }
+        Slider { bind: "glass-refraction" }
+        Button { text: "Toggle glass opacity"; on-click: "adjust-opacity" }
+    }
+
+    Panel {
+        style: "card"
+        SectionTitle { title: "Custom WGSL effect with Hot Reload" }
+        if $scene-effects {
+            Text { text: "Compare the original, Aurora, and Aurora with a pointer-driven focus pass. Edit aurora.wgsl to reload it."; color: $theme.muted }
+            Row {
+                gap: 12
+                Panel {
+                    grow: true; height: 130; padding: 12
+                    background: "#0b1224"; gradient-end: "#254866"
+                    Text { text: "Original" }
+                }
+                Panel {
+                    effect: "aurora"
+                    effect-params: "0.68"
+                    grow: true; height: 130; padding: 12
+                    background: "#0b1224"; gradient-end: "#254866"
+                    Text { text: "Aurora" }
+                }
+                Panel {
+                    effect: "aurora, focus"
+                    effect-params: "0.68, 0.95"
+                    grow: true; height: 130; padding: 12
+                    background: "#0b1224"; gradient-end: "#254866"
+                    Text { text: "Aurora + focus" }
+                }
+            }
+            Text { text: ".gld: Panel { effect: \"aurora, focus\"; effect-params: \"0.68, 0.95\" }" }
+            Text { text: "Rust: View::effect(\"aurora\", SceneEffect::open(path)?)" }
+        }
+        Text { text: $shader-status; color: $theme.muted }
+    }
+
+    Panel {
+        style: "card"
         SectionTitle { title: "Renderer and GPU" }
         Text { text: "Select a backend or adapter to save the choice and relaunch the Gallery."; color: $theme.muted }
         RendererPanel {}
@@ -66,63 +142,5 @@ Scroll {
         } else {
             Table { text: "Glide capabilities"; columns: $headings; rows: $rows; fade-in-ms: 180 }
         }
-    }
-
-    Panel {
-        style: "card"
-        on-pinch: "adjust-opacity"
-        SectionTitle { title: "Liquid Glass" }
-        Text { text: $optics-description; color: $theme.muted }
-        Optics {
-            Glass {
-                glass: $glass-preset
-                padding: 14; radius: 18
-                blur: $glass-blur
-                refraction: $glass-refraction
-                background: "#202b45aa"
-                opacity: $glass-opacity; spring-opacity: true
-                Text { text: "Live Liquid Glass"; color: "#ffffff" }
-                Text { text: "Blur, refraction, and a lit rim"; color: "#c8d8ff" }
-            }
-        }
-        Row {
-            gap: 8
-            Button { text: "Clear"; on-click: "glass-preset"; value: "clear" }
-            Button { text: "Frosted"; on-click: "glass-preset"; value: "frosted" }
-            Button { text: "Thick"; on-click: "glass-preset"; value: "thick" }
-            Button { text: "Smoked"; on-click: "glass-preset"; value: "smoked" }
-            Button { text: "Readable"; on-click: "glass-preset"; value: "readable" }
-        }
-        Text { text: "Blur" }
-        Slider { bind: "glass-blur" }
-        Text { text: "Refraction" }
-        Slider { bind: "glass-refraction" }
-        Button { text: "Toggle glass opacity"; on-click: "adjust-opacity" }
-    }
-
-    Panel {
-        style: "card"
-        SectionTitle { title: "Custom WGSL effect with Hot Reload" }
-        if $scene-effects {
-            Text { text: "Compare the original backdrop with two passes of aurora.wgsl. Save that file to reload the effect."; color: $theme.muted }
-            Row {
-                gap: 12
-                Panel {
-                    grow: true; height: 130; padding: 12
-                    background: "#0b1224"; gradient-end: "#254866"
-                    Text { text: "Original" }
-                }
-                Panel {
-                    effect: "aurora, aurora"
-                    effect-params: "0.23"
-                    grow: true; height: 130; padding: 12
-                    background: "#0b1224"; gradient-end: "#254866"
-                    Text { text: "Two passes" }
-                }
-            }
-            Text { text: ".gld: Panel { effect: \"aurora, aurora\"; effect-params: \"0.23\" }" }
-            Text { text: "Rust: View::effect(\"aurora\", SceneEffect::open(path)?)" }
-        }
-        Text { text: $shader-status; color: $theme.muted }
     }
 }

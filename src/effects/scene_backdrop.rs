@@ -1,5 +1,5 @@
-use super::liquid_glass::{LensParameters, LiquidGlassStyle, SHADER, UNIFORM_SIZE, lens_sampler};
-use crate::shaders::preview::{FULLSCREEN_VERTEX, wgpu};
+use super::liquid_glass::{LensBlur, LensParameters, LensPipeline, LiquidGlassStyle, lens_uniform};
+use crate::shaders::preview::wgpu;
 use gpui_kit::{
     Bounds, DevicePixels, PaintSurface, Pixels, Result, ScaledPixels, SurfaceSource, Window, size,
 };
@@ -22,6 +22,7 @@ type BackdropEncoder = Box<
             &wgpu::TextureView,
             &wgpu::TextureView,
             &PaintSurface,
+            bool,
         ) + Send
         + Sync,
 >;
@@ -30,6 +31,7 @@ pub(crate) struct SceneBackdropPass {
     pub(crate) encode: BackdropEncoder,
     /// Pixels copied around the clipped effect bounds for sampling.
     pub(crate) padding: u32,
+    pub(crate) inherit_backdrop: bool,
 }
 
 /// The part of a backdrop snapshot copied for one scene pass.
@@ -131,7 +133,8 @@ pub fn paint_scene_backdrop(
         window,
         bounds,
         DEFAULT_BACKDROP_PADDING,
-        move |device, _queue, _frame, encoder, backdrop, target, surface| {
+        false,
+        move |device, _queue, _frame, encoder, backdrop, target, surface, _inherited| {
             encode(device, encoder, backdrop, target, surface);
         },
     )
@@ -141,6 +144,7 @@ pub(crate) fn paint_scene_backdrop_with_queue(
     window: &mut Window,
     bounds: Bounds<Pixels>,
     padding: u32,
+    inherit_backdrop: bool,
     encode: impl Fn(
         &wgpu::Device,
         &wgpu::Queue,
@@ -149,6 +153,7 @@ pub(crate) fn paint_scene_backdrop_with_queue(
         &wgpu::TextureView,
         &wgpu::TextureView,
         &PaintSurface,
+        bool,
     ) + Send
     + Sync
     + 'static,
@@ -168,6 +173,7 @@ pub(crate) fn paint_scene_backdrop_with_queue(
             texture: Arc::new(SceneBackdropPass {
                 encode: Box::new(encode),
                 padding,
+                inherit_backdrop,
             }),
             // The pass uses actual scene bounds instead of intrinsic sizing.
             size: size(DevicePixels(1), DevicePixels(1)),
@@ -214,7 +220,8 @@ impl SceneLiquidGlass {
     ///
     /// Returns an error for invalid optical parameters or when the window
     /// cannot encode a backdrop pass. The normal GPUI rendering order
-    /// applies: later primitives are not refracted.
+    /// applies: later primitives are not refracted. Opacity groups sample their
+    /// parent backdrop, while content-filter groups start a new backdrop.
     pub fn paint(
         &self,
         window: &mut Window,
@@ -226,19 +233,15 @@ impl SceneLiquidGlass {
             window,
             bounds,
             style.backdrop_padding(),
-            move |device, queue, frame, encoder, backdrop, target, surface| {
+            true,
+            move |device, queue, frame, encoder, backdrop, target, surface, inherited| {
                 let texture = target.texture();
+                let extent = [texture.width(), texture.height()];
                 let bounds = surface.bounds;
                 let clip = bounds.intersect(&surface.content_mask.bounds);
-                let left = clip.origin.x.0.floor().max(0.) as u32;
-                let top = clip.origin.y.0.floor().max(0.) as u32;
-                let right =
-                    ((clip.origin.x.0 + clip.size.width.0).ceil() as u32).min(texture.width());
-                let bottom =
-                    ((clip.origin.y.0 + clip.size.height.0).ceil() as u32).min(texture.height());
-                if left >= right || top >= bottom {
+                let Some(rect) = backdrop_copy_region(clip, 0, extent) else {
                     return;
-                }
+                };
 
                 let format = texture.format();
                 let parameters = style.parameters(
@@ -250,27 +253,36 @@ impl SceneLiquidGlass {
                     ],
                     [texture.width() as f32, texture.height() as f32],
                     !format.is_srgb(),
+                    true,
                 );
-                with_pipeline(device, format, |state| {
-                    let slot = state.bind_backdrop(queue, frame, backdrop, parameters);
-                    let group = &state.bindings[slot].group;
-                    let mut render = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("Glide scene liquid glass"),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: target,
-                            depth_slice: None,
-                            resolve_target: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Load,
-                                store: wgpu::StoreOp::Store,
-                            },
-                        })],
-                        ..Default::default()
-                    });
-                    render.set_pipeline(&state.pipeline);
-                    render.set_bind_group(0, group, &[]);
-                    render.set_scissor_rect(left, top, right - left, bottom - top);
-                    render.draw(0..3, 0..1);
+                with_pipeline(device, format, inherited, |state| {
+                    let frosted = if style.blur > 0. {
+                        state.blur.prepare(device, backdrop)
+                    } else {
+                        backdrop.clone()
+                    };
+                    let slot = state.bind_backdrop(queue, frame, backdrop, &frosted, parameters);
+                    let binding = &state.bindings[slot];
+                    if style.blur > 0. {
+                        // The vertical pass reads the horizontal pass across one blur radius;
+                        // the final lens reads the vertical pass across the optical displacement.
+                        let blur_rects =
+                            [style.backdrop_padding(), style.optics_padding()].map(|padding| {
+                                let region = backdrop_copy_region(clip, padding, extent)
+                                    .expect("nonempty lens clip");
+                                [region.x, region.y, region.width, region.height]
+                            });
+                        state
+                            .blur
+                            .draw(device, encoder, backdrop, &binding.uniform, blur_rects);
+                    }
+                    state.pipeline.draw(
+                        encoder,
+                        target,
+                        &binding.group,
+                        [rect.x, rect.y, rect.width, rect.height],
+                        wgpu::LoadOp::Load,
+                    );
                 });
             },
         )?;
@@ -284,6 +296,7 @@ impl SceneLiquidGlass {
 fn with_pipeline<T>(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
+    inherited: bool,
     f: impl FnOnce(&mut Pipeline) -> T,
 ) -> T {
     static PIPELINES: OnceLock<Mutex<Vec<Pipeline>>> = OnceLock::new();
@@ -291,10 +304,9 @@ fn with_pipeline<T>(
         .get_or_init(|| Mutex::new(Vec::new()))
         .lock()
         .expect("scene lens pipeline lock poisoned");
-    let index = match pipelines
-        .iter()
-        .position(|item| &item.device == device && item.format == format)
-    {
+    let index = match pipelines.iter().position(|item| {
+        &item.device == device && item.format == format && item.inherited == inherited
+    }) {
         Some(index) => index,
         None => {
             // A lost device leaves its pipeline behind. Reclaim old entries
@@ -302,7 +314,7 @@ fn with_pipeline<T>(
             if pipelines.len() >= 4 {
                 pipelines.clear();
             }
-            pipelines.push(Pipeline::new(device, format));
+            pipelines.push(Pipeline::new(device, format, inherited));
             pipelines.len() - 1
         }
     };
@@ -312,9 +324,9 @@ fn with_pipeline<T>(
 struct Pipeline {
     device: wgpu::Device,
     format: wgpu::TextureFormat,
-    pipeline: wgpu::RenderPipeline,
-    layout: wgpu::BindGroupLayout,
-    sampler: wgpu::Sampler,
+    inherited: bool,
+    pipeline: LensPipeline,
+    blur: LensBlur,
     /// One reusable slot per lens drawn in a frame.
     bindings: Vec<LensBinding>,
     frame: u64,
@@ -323,48 +335,28 @@ struct Pipeline {
 
 struct LensBinding {
     backdrop: wgpu::TextureView,
+    frosted: wgpu::TextureView,
     parameters: LensParameters,
     uniform: wgpu::Buffer,
     group: wgpu::BindGroup,
 }
 
 impl Pipeline {
-    fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
-        let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Glide fullscreen scene vertex"),
-            source: wgpu::ShaderSource::Wgsl(FULLSCREEN_VERTEX.into()),
-        });
-        let lens = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Glide scene lens"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
-        });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Glide scene lens"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &vertex,
-                entry_point: Some("main"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &lens,
-                entry_point: Some("scene_liquid_glass"),
-                compilation_options: Default::default(),
-                targets: &[Some(format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+    fn new(device: &wgpu::Device, format: wgpu::TextureFormat, inherited: bool) -> Self {
+        let (entry, blend) = if inherited {
+            (
+                "grouped_liquid_glass",
+                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            )
+        } else {
+            ("scene_liquid_glass", None)
+        };
         Self {
             device: device.clone(),
             format,
-            layout: pipeline.get_bind_group_layout(0),
-            pipeline,
-            sampler: lens_sampler(device),
+            inherited,
+            pipeline: LensPipeline::new(device, format, entry, blend),
+            blur: LensBlur::new(device, format),
             bindings: Vec::new(),
             frame: u64::MAX,
             cursor: 0,
@@ -376,6 +368,7 @@ impl Pipeline {
         queue: &wgpu::Queue,
         frame: u64,
         backdrop: &wgpu::TextureView,
+        frosted: &wgpu::TextureView,
         parameters: LensParameters,
     ) -> usize {
         if self.frame != frame {
@@ -385,61 +378,36 @@ impl Pipeline {
         if self.cursor < self.bindings.len() {
             let index = self.cursor;
             self.cursor += 1;
-            let recreate = &self.bindings[index].backdrop != backdrop;
+            let binding = &mut self.bindings[index];
+            let recreate = &binding.backdrop != backdrop || &binding.frosted != frosted;
             if recreate {
-                let group = self.create_group(backdrop, &self.bindings[index].uniform);
-                self.bindings[index].backdrop = backdrop.clone();
-                self.bindings[index].parameters = parameters;
-                self.bindings[index].group = group;
-                queue.write_buffer(&self.bindings[index].uniform, 0, parameters.as_flattened());
-            } else if self.bindings[index].parameters != parameters {
-                self.bindings[index].parameters = parameters;
-                queue.write_buffer(&self.bindings[index].uniform, 0, parameters.as_flattened());
+                binding.group =
+                    self.pipeline
+                        .bind(&self.device, backdrop, &binding.uniform, Some(frosted));
+                binding.backdrop = backdrop.clone();
+                binding.frosted = frosted.clone();
+            }
+            if binding.parameters != parameters {
+                binding.parameters = parameters;
+                queue.write_buffer(&binding.uniform, 0, parameters.as_flattened());
             }
             return index;
         }
 
-        let uniform = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Glide scene lens parameters"),
-            size: UNIFORM_SIZE,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let uniform = lens_uniform(&self.device);
         queue.write_buffer(&uniform, 0, parameters.as_flattened());
-        let group = self.create_group(backdrop, &uniform);
+        let group = self
+            .pipeline
+            .bind(&self.device, backdrop, &uniform, Some(frosted));
         self.bindings.push(LensBinding {
             backdrop: backdrop.clone(),
+            frosted: frosted.clone(),
             parameters,
             uniform,
             group,
         });
         self.cursor = self.bindings.len();
         self.bindings.len() - 1
-    }
-
-    fn create_group(
-        &self,
-        backdrop: &wgpu::TextureView,
-        uniform: &wgpu::Buffer,
-    ) -> wgpu::BindGroup {
-        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Glide scene lens backdrop"),
-            layout: &self.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(backdrop),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: uniform.as_entire_binding(),
-                },
-            ],
-        })
     }
 }
 
@@ -496,23 +464,29 @@ mod tests {
                 .unwrap();
             let first = renderer.create_target(8, 8).await.unwrap();
             let second = renderer.create_target(8, 8).await.unwrap();
-            let mut pipeline =
-                Pipeline::new(renderer.device(), crate::shaders::preview::PREVIEW_FORMAT);
+            let mut pipeline = Pipeline::new(
+                renderer.device(),
+                crate::shaders::preview::PREVIEW_FORMAT,
+                false,
+            );
             let parameters =
-                LiquidGlassStyle::default().parameters([0., 0., 8., 8.], [8., 8.], false);
-            let slot = pipeline.bind_backdrop(renderer.queue(), 0, first.view(), parameters);
+                LiquidGlassStyle::default().parameters([0., 0., 8., 8.], [8., 8.], false, true);
+            let slot =
+                pipeline.bind_backdrop(renderer.queue(), 0, first.view(), first.view(), parameters);
             let group = pipeline.bindings[slot].group.clone();
             let changed = LiquidGlassStyle {
                 radius: 4.,
                 ..LiquidGlassStyle::default()
             }
-            .parameters([0., 0., 8., 8.], [8., 8.], false);
+            .parameters([0., 0., 8., 8.], [8., 8.], false, true);
             // A later frame with the same backdrop and a changed parameter set
             // must reuse the slot and its bind group.
-            let slot = pipeline.bind_backdrop(renderer.queue(), 1, first.view(), changed);
+            let slot =
+                pipeline.bind_backdrop(renderer.queue(), 1, first.view(), first.view(), changed);
             assert_eq!(pipeline.bindings[slot].group, group);
             // A different backdrop must recreate the bind group.
-            let slot = pipeline.bind_backdrop(renderer.queue(), 2, second.view(), changed);
+            let slot =
+                pipeline.bind_backdrop(renderer.queue(), 2, second.view(), second.view(), changed);
             assert_ne!(pipeline.bindings[slot].group, group);
         });
     }

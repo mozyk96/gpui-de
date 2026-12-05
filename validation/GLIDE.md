@@ -57,8 +57,38 @@ parsing and evaluation, excluding GPU drawing and display latency.
   not exercised. Live fractional DPI, dedicated GPU and memory benchmarks,
   and comparison with Apple's material remain open.
 
+### Liquid Glass completion
+
+- The material uses a separate Gaussian backdrop blur, rounded-bevel
+  refraction, and premultiplied scene compositing. See `NOTICE` for the
+  Berrygram reference and licensing boundary.
+- `cargo test --locked --all-features --lib` passed (153 tests; 13 opt-in).
+  `WGPU_BACKEND=vulkan cargo test --locked --all-features --lib effects::
+  -- --include-ignored` passed all 17 effect tests. Readback checks each
+  material input independently, including tint channels, light axes,
+  reduced checker contrast under wide blur, coverage outside the lens,
+  and suppression of hidden RGB at transparent edges.
+- Captured actual Gallery frames on KDE Wayland: Vulkan on Radeon/RADV
+  RENOIR and OpenGL on Radeon/radeonsi. Both showed the frosted preset, a
+  low-opacity lens with the refracted grid still visible, and the two-pass
+  WGSL comparison. An invalid shader save kept a valid frame and produced a
+  diagnostic; a valid replacement changed the Aurora pixels on both
+  backends while the original panel stayed unchanged.
+- On this machine, `WGPU_BACKEND=gl` fails to create the surfaceless device
+  (`Device(Lost)`), including with serial tests and Mesa software rendering
+  requested. OpenGL evidence for this change comes from the Wayland window.
+- Zero blur skips both passes. Nonzero blur uses two reusable full-size
+  intermediates and limits work to the lens and its sampling margin in a
+  scene. Radii greater than 24 device pixels spread the capped kernel over a
+  larger area, so very large radii can retain fine patterns. Opacity groups
+  that inherit a backdrop use a full-scene snapshot. GPU timing, memory
+  profiling, and further optimization are deferred.
+- `bash validation/docs.sh` passed the localized outline/example checks,
+  31 doctests, and three-language site generation.
+
 ## Remaining release work
 
+- Run the independent release audit after the graphical changes.
 - Exercise the Windows native build and GUI, Android touch and lifecycle on
   device, macOS and FreeBSD runtimes, and platform accessibility with a live
   assistive-technology client.

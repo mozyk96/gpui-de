@@ -368,7 +368,8 @@ impl SceneEffect {
             window,
             bounds,
             padding,
-            move |device, queue, frame, encoder, backdrop, target, surface| {
+            false,
+            move |device, queue, frame, encoder, backdrop, target, surface, _inherited| {
                 let texture = target.texture();
                 let clip = surface.bounds.intersect(&surface.content_mask.bounds);
                 let left = clip.origin.x.0.floor().max(0.) as u32;
@@ -805,9 +806,14 @@ mod tests {
     }
 
     #[test]
-    fn the_gallery_demo_effect_is_valid() {
-        let effect = SceneEffect::new(include_str!("../../examples/gallery/aurora.wgsl")).unwrap();
-        assert_eq!(effect.entry.as_ref(), "main");
+    fn the_gallery_demo_effects_are_valid() {
+        for source in [
+            include_str!("../../examples/gallery/aurora.wgsl"),
+            include_str!("../../examples/gallery/focus.wgsl"),
+        ] {
+            let effect = SceneEffect::new(source).unwrap();
+            assert_eq!(effect.entry.as_ref(), "main");
+        }
     }
 
     #[test]

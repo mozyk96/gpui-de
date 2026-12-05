@@ -268,10 +268,12 @@ pub(super) struct FrameRequirements {
 impl FrameRequirements {
     pub(super) fn for_scene(scene: &Scene, transport: InstanceTransport) -> Self {
         let mut planned = *scene.render_plan().requirements();
-        let scene_backdrop = scene
-            .surfaces
-            .iter()
-            .any(|surface| backdrop_pass(surface).is_some());
+        let mut scene_backdrop = false;
+        let mut inherited_passes = 0;
+        for pass in scene.surfaces.iter().filter_map(backdrop_pass) {
+            scene_backdrop = true;
+            inherited_passes += usize::from(pass.inherit_backdrop);
+        }
         planned.uses_offscreen_target |= scene_backdrop;
         let mut storage_bytes = 0_u64;
         let mut instance_batches = 0_u64;
@@ -335,7 +337,8 @@ impl FrameRequirements {
                     * (planned.backdrop_filter_count + planned.isolated_filter_count) as u64
                     + u64::from(planned.uses_offscreen_target)
                     + if planned.isolated_target_count > 0 {
-                        (planned.backdrop_filter_count * (planned.isolated_target_count + 1)) as u64
+                        ((planned.backdrop_filter_count + inherited_passes)
+                            * (planned.isolated_target_count + 1)) as u64
                     } else {
                         0
                     },
@@ -516,8 +519,14 @@ impl<'a> FrameEncoder<'a> {
                             .backdrop_snapshot_view
                             .as_ref()
                             .expect("scene backdrop was prepared");
+                        let inherited = effect.inherit_backdrop && self.targets.inherits_backdrop();
                         let copy = target.texture();
-                        if let Some(region) = backdrop_copy_region(
+                        if inherited {
+                            self.renderer.snapshot_backdrop(
+                                &mut self.encoder,
+                                self.targets.backdrop_layers(),
+                            );
+                        } else if let Some(region) = backdrop_copy_region(
                             surface.bounds.intersect(&surface.content_mask.bounds),
                             effect.padding,
                             [copy.width(), copy.height()],
@@ -546,6 +555,7 @@ impl<'a> FrameEncoder<'a> {
                             snapshot,
                             target,
                             surface,
+                            inherited,
                         );
                         pass = begin_scene_render_pass(
                             self.renderer,

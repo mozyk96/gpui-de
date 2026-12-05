@@ -21,3 +21,10 @@ https://github.com/z-galaxy/zbus and https://github.com/Smithay/wayland-rs
 
 File watching uses Notify, offered under CC0-1.0:
 https://github.com/notify-rs/notify
+
+Liquid Glass uses Berrygram's Glass 3.0 / Liquid Glass as a rendering
+reference, including the Telegram-derived rounded glass and separately
+blurred backdrop. Reference: https://github.com/mozyk96/Berrygram/tree/7a04c446dbd4219ff78238bc5928bb727b254b61
+(`TMessagesProj/src/main/res/raw/liquid_glass_shader.agsl` and
+`TMessagesProj/src/main/java/org/telegram/ui/Components/blur3`). Berrygram
+is GPL-2.0; its source and assets are not redistributed with Glide.

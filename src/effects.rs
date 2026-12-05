@@ -13,6 +13,8 @@ mod liquid_glass;
 mod scene_backdrop;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use effect::{EFFECT_PRELUDE, EffectInput, SceneEffect, SceneEffectError};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub(crate) use liquid_glass::linear_glass_tint;
 #[cfg(not(target_family = "wasm"))]
 pub use liquid_glass::{LiquidGlass, LiquidGlassStyle};
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -119,26 +121,17 @@ impl Glass {
     /// layer, so it covers the element without affecting layout.
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     pub fn build_liquid(self) -> Div {
-        use crate::effects::{LiquidGlassStyle, SceneLiquidGlass};
-        use gpui_kit::{ParentElement, canvas, hsla_to_rgba};
+        use gpui_kit::{ParentElement, canvas};
 
-        let [red, green, blue, alpha] = {
-            let color = hsla_to_rgba(match self.tint {
-                GlassTint::Dark => hsla(0.62, 0.18, 0.12, 0.45),
-                GlassTint::Light => hsla(0., 0., 1., 0.4),
-                GlassTint::Custom(tint) => tint,
-            });
-            [
-                color.color.red,
-                color.color.green,
-                color.color.blue,
-                color.alpha,
-            ]
+        let tint = match self.tint {
+            GlassTint::Dark => hsla(0.62, 0.18, 0.12, 0.48),
+            GlassTint::Light => hsla(0., 0., 1., 0.46),
+            GlassTint::Custom(tint) => tint,
         };
         let style = LiquidGlassStyle::default()
             .radius(f32::from(self.radius))
             .blur(f32::from(self.blur))
-            .tint([red, green, blue, alpha]);
+            .tint(linear_glass_tint(tint));
         let lens = SceneLiquidGlass::new();
         div().relative().rounded(self.radius).shadow_lg().child(
             canvas(

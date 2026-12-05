@@ -1,6 +1,7 @@
 #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 mod desktop {
     use glide_ui::{
+        effects::LiquidGlassStyle,
         gld::{Document, State, Value, View},
         gpui::{
             Animation, AnimationExt, AnyElement, ParentElement, SharedString, linear_color_stop,
@@ -69,14 +70,16 @@ mod desktop {
         #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
         let shader_status = "Custom scene effects require Linux or FreeBSD.";
 
+        let frosted = LiquidGlassStyle::frosted();
         let view = View::new(document)
             .with_theme("Midnight")
             .with_state("name", "Glide")
             .with_state("progress", 40.)
             .with_state("glass-opacity", 1.)
-            .with_state("glass-blur", 18.)
-            .with_state("glass-refraction", 10.)
+            .with_state("glass-blur", f64::from(frosted.blur))
+            .with_state("glass-refraction", f64::from(frosted.refraction))
             .with_state("glass-preset", "frosted")
+            .with_state("glass-dark-label", false)
             .with_state("shader-status", shader_status)
             .with_state(
                 "scene-effects",
@@ -128,7 +131,21 @@ mod desktop {
             })
             .on("glass-preset", |event, state, _, _| {
                 if let Some(Value::Text(preset)) = event.value {
+                    let style = match preset.as_str() {
+                        "clear" => LiquidGlassStyle::clear(),
+                        "frosted" => LiquidGlassStyle::frosted(),
+                        "thick" => LiquidGlassStyle::thick(),
+                        "smoked" => LiquidGlassStyle::smoked(),
+                        "readable" => LiquidGlassStyle::readable(),
+                        _ => LiquidGlassStyle::default(),
+                    };
+                    state.insert("glass-dark-label".into(), (preset == "readable").into());
                     state.insert("glass-preset".into(), Value::Text(preset));
+                    state.insert("glass-blur".into(), f64::from(style.blur).into());
+                    state.insert(
+                        "glass-refraction".into(),
+                        f64::from(style.refraction).into(),
+                    );
                 }
             })
             .on("reverse", |_, state, _, _| {
@@ -173,7 +190,10 @@ mod desktop {
                 }
             });
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-        let view = view.effect("aurora", aurora.clone());
+        let view = view.effect("aurora", aurora.clone()).effect(
+            "focus",
+            glide_ui::effects::SceneEffect::new(include_str!("gallery/focus.wgsl"))?,
+        );
         let mut view = optics(view);
 
         let mut options = LaunchOptions::new("Glide Gallery").dark().size(940., 820.);
@@ -535,17 +555,35 @@ mod desktop {
         }
     }
 
-    fn optics_surface(children: Vec<AnyElement>) -> Div {
+    fn optics_surface() -> Div {
         div()
             .relative()
-            .h(px(210.))
+            .h(px(236.))
             .rounded_lg()
             .overflow_hidden()
             .bg(linear_gradient(
                 120.,
-                linear_color_stop(rgb(0x2b1c52), 0.),
-                linear_color_stop(rgb(0x0d4c56), 1.),
+                linear_color_stop(rgb(0x252d68), 0.),
+                linear_color_stop(rgb(0x2c756e), 1.),
             ))
+            .children((0..48).map(|i| {
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(20. * i as f32))
+                    .w(px(if i % 4 == 0 { 2. } else { 1. }))
+                    .h_full()
+                    .bg(rgba(0xc5e6ff58))
+            }))
+            .children((0..12).map(|i| {
+                div()
+                    .absolute()
+                    .top(px(20. * i as f32))
+                    .left(px(0.))
+                    .h(px(1.))
+                    .w_full()
+                    .bg(rgba(0xc5e6ff50))
+            }))
             .child(
                 div()
                     .absolute()
@@ -558,57 +596,54 @@ mod desktop {
             .child(
                 div()
                     .absolute()
-                    .left(px(126.))
-                    .top(px(84.))
-                    .size(px(112.))
+                    .left(px(244.))
+                    .top(px(94.))
+                    .size(px(96.))
                     .rounded_full()
                     .bg(rgb(0xfea074))
                     .with_animation(
                         "optics-backdrop",
                         Animation::new(Duration::from_secs(7)).repeat(),
                         |circle, phase| {
-                            circle.left(px(126. + 160. * (phase * std::f32::consts::TAU).sin()))
+                            circle.left(px(244. + 185. * (phase * std::f32::consts::TAU).sin()))
                         },
                     ),
             )
             .child(
                 div()
                     .absolute()
-                    .right(px(36.))
-                    .top(px(20.))
-                    .size(px(64.))
+                    .left(px(472.))
+                    .top(px(84.))
+                    .size(px(96.))
                     .rounded_full()
                     .bg(rgb(0xd078ff)),
             )
             .child(
                 div()
                     .absolute()
-                    .right(px(12.))
-                    .bottom(px(12.))
-                    .children(children),
+                    .left(px(20.))
+                    .bottom(px(6.))
+                    .text_color(rgb(0xd7e8ff))
+                    .child("20 px grid · moving backdrop"),
             )
     }
 
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    const OPTICS_DESCRIPTION: &str =
-        "The glass refracts the animated scene: refraction, dispersion, and a lit rim.";
+    const OPTICS_DESCRIPTION: &str = "Choose a preset, then tune blur and refraction. The small Rust lens has a moving key light.";
 
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn optics(view: View) -> View {
-        use glide_ui::{
-            effects::{LiquidGlassStyle, SceneLiquidGlass},
-            gpui::canvas,
-        };
+        use glide_ui::{effects::SceneLiquidGlass, gpui::canvas};
         let started = Instant::now();
         view.component("Optics", move |_, children, _, _| {
-            optics_surface(Vec::new())
+            optics_surface()
                 .child(
                     canvas(
                         |_, _, _| {},
                         move |bounds, _, window, _| {
                             let angle = started.elapsed().as_secs_f32();
                             let mut style = LiquidGlassStyle::clear();
-                            style.radius = 34.;
+                            style.radius = 24.;
                             style.light = [angle.sin(), -0.8];
                             let _ = SceneLiquidGlass::new().paint(
                                 window,
@@ -618,18 +653,19 @@ mod desktop {
                         },
                     )
                     .absolute()
-                    .right(px(62.))
-                    .top(px(32.))
-                    .w(px(244.))
-                    .h(px(136.)),
+                    .left(px(34.))
+                    .top(px(36.))
+                    .w(px(116.))
+                    .h(px(50.)),
                 )
                 .child(
                     div()
                         .absolute()
-                        .right(px(16.))
-                        .bottom(px(16.))
-                        .children(children),
+                        .left(px(64.))
+                        .top(px(48.))
+                        .child("Rust lens"),
                 )
+                .child(optics_foreground(children))
                 .into_any_element()
         })
     }
@@ -641,8 +677,21 @@ mod desktop {
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     fn optics(view: View) -> View {
         view.component("Optics", |_, children, _, _| {
-            optics_surface(children).into_any_element()
+            optics_surface()
+                .child(optics_foreground(children))
+                .into_any_element()
         })
+    }
+
+    fn optics_foreground(children: Vec<AnyElement>) -> Div {
+        div()
+            .absolute()
+            .top(px(91.))
+            .left(px(16.))
+            .right(px(16.))
+            .flex()
+            .justify_center()
+            .children(children)
     }
 }
 

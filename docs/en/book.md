@@ -113,7 +113,7 @@ Use `application`, `initialize`, and `open_window_with` for custom startup and m
 | `Table` | `text` names the table for assistive technology; `columns` is a list of headings; `rows` is a list of lists with one text, number, or boolean per column |
 | `Separator` | Horizontal rule |
 | `Spacer` | Use `width`, `height`, or `grow` |
-| `Glass` | Liquid Glass material: `glass` preset (`clear`, `frosted`, `thick`, `smoked`, `readable`), `blur`, `radius`, `refraction`, `highlight`, `thickness`, `edge-width`, `dispersion`, `saturation`, `specular`, `inner-shadow`, `frost`, `contrast`, `brightness`, `adaptive`, `light-x`, `light-y`, and a `background` tint; accepts children |
+| `Glass` | Liquid Glass material: `glass` preset (`regular`, `clear`, `frosted`, `thick`, `smoked`, `readable`), `blur`, `radius`, `refraction`, `highlight`, `thickness`, `edge-width`, `dispersion`, `saturation`, `specular`, `inner-shadow`, `frost`, `contrast`, `brightness`, `adaptive`, `light-x`, `light-y`, and a `background` tint; accepts children |
 | Any container | `effect` names one or more registered WGSL effects and `effect-params` supplies up to eight comma-separated floats; children paint above the effect |
 
 All built-ins accept `padding`, `width`, `height`, `radius`, `full`, `grow`, `shadow`, `background`, and `color`. Lengths are logical pixels. Colors use `#RRGGBB` or `#RRGGBBAA`. For a two-stop gradient, set `background`, `gradient-end`, and optionally `gradient-angle` (degrees, default `90`) on a non-`Glass` element.
@@ -130,7 +130,13 @@ For dialogs, notifications, dock layouts, interactive data tables, and virtual l
 
 ### Liquid Glass and custom effects
 
-`LiquidGlassStyle` carries the full material: blur, refraction, thickness, edge width, dispersion, saturation, contrast, brightness, adaptive tint, frost, specular and inner-shadow rim lighting, an animated light direction, and a linear tint. Presets are available through `clear`, `frosted`, `thick`, `smoked`, and `readable`, and every field can be changed per frame. `Glass::build_liquid()` uses the scene lens; `Glass::build()` remains the portable backdrop-filter fallback. In `.gld`, set `glass: "frosted"` and override any numeric property.
+The scene lens blurs the already painted window content with a separable Gaussian kernel, then bends it through a rounded bevel. Zero `blur` skips both blur passes; zero `refraction` removes the base bend. `edge-width` sets how far the bevel extends inward, `thickness` scales the bend and rim shading, and `dispersion` splits colors at the edge. Move the key light with `light-x` and `light-y`, or update `LiquidGlassStyle::light` each frame in Rust.
+
+Choose `regular` for a softly tinted pane, `clear` to reveal detail, `frosted` to soften it, `thick` for stronger optics, `smoked` for a dark surface, or `readable` for dark text on a light surface. `LiquidGlassStyle::default()` is `regular`. Rust tint values are linear RGBA; `.gld` `background` takes an sRGB color and replaces the preset tint. Tint alpha controls the strength of the tint; `.gld` `opacity` fades the whole element, including the glass and its children.
+
+On Linux and FreeBSD, `Glass::build_liquid()` uses the scene lens. Other targets use the `Glass::build()` backdrop-filter fallback without the optical parameters. `.gld` distances are logical pixels; `LiquidGlassStyle` distances are device pixels. The material samples content inside the current window.
+
+Run `cargo run --release --example glide_gallery -- --renderer vulkan` or substitute `opengl` to compare materials on the same moving grid. Selecting a preset resets blur and refraction to its defaults. The shader comparison shows the original backdrop, `aurora.wgsl`, and the result of applying `focus.wgsl` after Aurora. Move the pointer over the last panel to change its focus.
 
 A custom effect is a WGSL module that samples the backdrop and writes over it. Declare the bindings from `effects::EFFECT_PRELUDE` (texture 0, sampler 1, and a uniform buffer 2 with resolution, time, bounds, pointer, and eight parameters), then append a fragment entry point:
 

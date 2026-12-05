@@ -28,6 +28,6 @@ struct EffectInput {
 
     let distance = length(p);
     let falloff = 1.0 - smoothstep(0.05, 0.60, distance);
-    let intensity = effect.params_a.x;
-    return vec4<f32>(background.rgb + glow * falloff * intensity, background.a);
+    let intensity = clamp(falloff * effect.params_a.x, 0.0, 1.0);
+    return vec4<f32>(mix(background.rgb, glow * background.a, intensity), background.a);
 }

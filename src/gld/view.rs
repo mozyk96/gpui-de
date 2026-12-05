@@ -417,8 +417,8 @@ impl View {
             "Column" | "Panel" | "List" | "Scroll" => div().flex().flex_col(),
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             "Glass" => {
-                use crate::effects::{LiquidGlassStyle, SceneLiquidGlass};
-                use crate::gpui::{canvas, hsla_to_rgba};
+                use crate::effects::{LiquidGlassStyle, SceneLiquidGlass, linear_glass_tint};
+                use crate::gpui::canvas;
 
                 let mut style = match text(properties, "glass") {
                     Some("clear") => LiquidGlassStyle::clear(),
@@ -477,16 +477,7 @@ impl View {
                     style.light[1] = value;
                 }
                 if let Some(tint) = property_color(properties, "background") {
-                    let tint = hsla_to_rgba(tint);
-                    style.tint = [
-                        tint.color.red,
-                        tint.color.green,
-                        tint.color.blue,
-                        tint.alpha,
-                    ];
-                }
-                if let Some(opacity) = number(properties, "opacity") {
-                    style.tint[3] *= opacity;
+                    style.tint = linear_glass_tint(tint);
                 }
                 let radius = style.radius;
                 let lens = SceneLiquidGlass::new();
