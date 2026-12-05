@@ -137,7 +137,11 @@ impl Glass {
             canvas(
                 |_, _, _| {},
                 move |bounds, _, window, _| {
-                    let _ = lens.paint(window, bounds, style.scaled(window.scale_factor()));
+                    if let Err(error) =
+                        lens.paint(window, bounds, style.scaled(window.scale_factor()))
+                    {
+                        report_paint_error("paint Liquid Glass", &error);
+                    }
                 },
             )
             .absolute()
@@ -151,6 +155,36 @@ impl Glass {
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     pub fn build_liquid(self) -> Div {
         self.build()
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub(crate) fn report_paint_error(operation: &'static str, error: &dyn std::fmt::Display) {
+    use std::{
+        collections::HashMap,
+        sync::{Mutex, OnceLock},
+        time::{Duration, Instant},
+    };
+
+    static REPORTED: OnceLock<Mutex<HashMap<&'static str, Instant>>> = OnceLock::new();
+    let now = Instant::now();
+    {
+        let mut reported = REPORTED
+            .get_or_init(Mutex::default)
+            .lock()
+            .expect("paint diagnostics lock");
+        if reported
+            .get(operation)
+            .is_some_and(|last| now.duration_since(*last) < Duration::from_secs(5))
+        {
+            return;
+        }
+        reported.insert(operation, now);
+    }
+    if log::log_enabled!(log::Level::Warn) {
+        log::warn!("{operation}: {error}");
+    } else {
+        eprintln!("{operation}: {error}");
     }
 }
 

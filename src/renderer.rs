@@ -58,7 +58,7 @@ impl Backend {
         }
     }
 
-    /// Parse the short names accepted by [`Self::name`] and the Gallery flags.
+    /// Parse canonical backend names and aliases.
     pub fn parse(name: &str) -> Result<Self, RendererError> {
         match name.trim().to_ascii_lowercase().as_str() {
             "auto" | "default" => Ok(Self::Auto),
@@ -77,18 +77,12 @@ impl Backend {
             Self::Auto => true,
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             Self::Vulkan | Self::OpenGl => true,
-            #[cfg(target_os = "windows")]
-            Self::DirectX12 => true,
-            #[cfg(target_vendor = "apple")]
-            Self::Metal => true,
-            #[cfg(target_family = "wasm")]
-            Self::WebGpu => true,
             _ => false,
         }
     }
 
-    /// Backends worth probing on this host. `Auto` expands to every backend
-    /// Glide can initialize.
+    /// Backends to present for a selection. `Auto` expands to the selectable
+    /// WGPU backends, or stays `Auto` on upstream platforms.
     pub fn candidates(self) -> &'static [Self] {
         match self {
             Self::Auto => {
@@ -96,25 +90,7 @@ impl Backend {
                 {
                     &[Self::Vulkan, Self::OpenGl]
                 }
-                #[cfg(target_os = "windows")]
-                {
-                    &[Self::DirectX12]
-                }
-                #[cfg(target_vendor = "apple")]
-                {
-                    &[Self::Metal]
-                }
-                #[cfg(target_family = "wasm")]
-                {
-                    &[Self::WebGpu]
-                }
-                #[cfg(not(any(
-                    target_os = "linux",
-                    target_os = "freebsd",
-                    target_os = "windows",
-                    target_vendor = "apple",
-                    target_family = "wasm"
-                )))]
+                #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
                 {
                     &[Self::Auto]
                 }
@@ -157,13 +133,14 @@ impl Gpu {
             None => (None, value),
         };
         match (tag.as_deref(), rest.to_ascii_lowercase().as_str()) {
-            (_, "auto" | "default") => Ok(Self::Auto),
-            (_, "high" | "high-performance" | "performance" | "discrete") => {
+            (Some("id"), _) => parse_id(rest).map(Self::AdapterId),
+            (Some("name"), "") => Err(RendererError::UnknownGpu(value.into())),
+            (Some("name"), _) => Ok(Self::Name(rest.to_owned())),
+            (None, "auto" | "default") => Ok(Self::Auto),
+            (None, "high" | "high-performance" | "performance" | "discrete") => {
                 Ok(Self::HighPerformance)
             }
-            (_, "low" | "low-power" | "integrated") => Ok(Self::LowPower),
-            (Some("id"), _) => parse_id(rest).map(Self::AdapterId),
-            (Some("name"), _) => Ok(Self::Name(rest.to_owned())),
+            (None, "low" | "low-power" | "integrated") => Ok(Self::LowPower),
             (None, _) if value.is_empty() => Err(RendererError::UnknownGpu(String::new())),
             (None, _) => Ok(Self::Name(value.to_owned())),
             (Some(other), _) => Err(RendererError::UnknownGpu(format!("{other}:{rest}"))),
@@ -313,7 +290,7 @@ impl RendererConfig {
     }
 }
 
-/// A snapshot of an adapter that can be shown in settings or the Gallery.
+/// A snapshot of an adapter suited to settings and diagnostics.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GpuInfo {
     /// Adapter name reported by the driver.
@@ -543,7 +520,7 @@ pub(crate) fn request() -> RendererConfig {
     selected()
 }
 
-/// Save a request as JSON for a supervising process or the Gallery restart.
+/// Save a request as JSON for reuse across application restarts.
 pub fn save(path: impl AsRef<Path>, config: &RendererConfig) -> Result<(), RendererError> {
     use io::Write as _;
 
@@ -705,6 +682,12 @@ mod tests {
         assert_eq!(Gpu::parse("high").unwrap(), Gpu::HighPerformance);
         assert_eq!(Gpu::parse("LOW").unwrap(), Gpu::LowPower);
         assert_eq!(Gpu::parse("id:0x1638").unwrap(), Gpu::AdapterId(0x1638));
+        assert_eq!(Gpu::parse("name:high").unwrap(), Gpu::Name("high".into()));
+        assert!(Gpu::parse("id:high").is_err());
+        assert!(matches!(
+            RendererConfig::directx12().validate(),
+            Err(RendererError::UnsupportedBackend { .. })
+        ));
         assert_eq!(
             Gpu::parse("name:Radeon").unwrap(),
             Gpu::Name("Radeon".into())

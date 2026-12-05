@@ -1,4 +1,6 @@
-use super::liquid_glass::{LensBlur, LensParameters, LensPipeline, LiquidGlassStyle, lens_uniform};
+use super::liquid_glass::{
+    BlurBinding, LensBlur, LensParameters, LensPipeline, LiquidGlassStyle, lens_uniform,
+};
 use crate::shaders::preview::wgpu;
 use gpui_kit::{
     Bounds, DevicePixels, PaintSurface, Pixels, Result, ScaledPixels, SurfaceSource, Window, size,
@@ -244,7 +246,7 @@ impl SceneLiquidGlass {
                 };
 
                 let format = texture.format();
-                let parameters = style.parameters(
+                let mut parameters = style.parameters(
                     [
                         bounds.origin.x.0,
                         bounds.origin.y.0,
@@ -255,26 +257,49 @@ impl SceneLiquidGlass {
                     !format.is_srgb(),
                     true,
                 );
+                let crop = (style.blur > 0.).then(|| {
+                    let horizontal = backdrop_copy_region(clip, style.backdrop_padding(), extent)
+                        .expect("nonempty lens clip");
+                    let vertical = backdrop_copy_region(clip, style.optics_padding(), extent)
+                        .expect("nonempty lens clip");
+                    parameters[28..].copy_from_slice(
+                        &[
+                            horizontal.x,
+                            horizontal.y,
+                            horizontal.width,
+                            horizontal.height,
+                        ]
+                        .map(|value| (value as f32).to_le_bytes()),
+                    );
+                    [
+                        [0, 0, horizontal.width, horizontal.height],
+                        [
+                            vertical.x - horizontal.x,
+                            vertical.y - horizontal.y,
+                            vertical.width,
+                            vertical.height,
+                        ],
+                    ]
+                });
                 with_pipeline(device, format, inherited, |state| {
-                    let frosted = if style.blur > 0. {
-                        state.blur.prepare(device, backdrop)
+                    let frosted = if let Some([horizontal, _]) = crop {
+                        state
+                            .blur
+                            .prepare(device, format, [horizontal[2], horizontal[3]])
                     } else {
                         backdrop.clone()
                     };
                     let slot = state.bind_backdrop(queue, frame, backdrop, &frosted, parameters);
-                    let binding = &state.bindings[slot];
-                    if style.blur > 0. {
-                        // The vertical pass reads the horizontal pass across one blur radius;
-                        // the final lens reads the vertical pass across the optical displacement.
-                        let blur_rects =
-                            [style.backdrop_padding(), style.optics_padding()].map(|padding| {
-                                let region = backdrop_copy_region(clip, padding, extent)
-                                    .expect("nonempty lens clip");
-                                [region.x, region.y, region.width, region.height]
-                            });
-                        state
-                            .blur
-                            .draw(device, encoder, backdrop, &binding.uniform, blur_rects);
+                    let binding = &mut state.bindings[slot];
+                    if let Some(blur_rects) = crop {
+                        state.blur.draw(
+                            device,
+                            encoder,
+                            backdrop,
+                            &binding.uniform,
+                            &mut binding.blur,
+                            blur_rects,
+                        );
                     }
                     state.pipeline.draw(
                         encoder,
@@ -304,21 +329,21 @@ fn with_pipeline<T>(
         .get_or_init(|| Mutex::new(Vec::new()))
         .lock()
         .expect("scene lens pipeline lock poisoned");
-    let index = match pipelines.iter().position(|item| {
+    let pipeline = match pipelines.iter().position(|item| {
         &item.device == device && item.format == format && item.inherited == inherited
     }) {
-        Some(index) => index,
+        Some(index) => pipelines.remove(index),
         None => {
             // A lost device leaves its pipeline behind. Reclaim old entries
             // instead of growing without bound across recoveries.
-            if pipelines.len() >= 4 {
-                pipelines.clear();
+            if pipelines.len() == 8 {
+                pipelines.remove(0);
             }
-            pipelines.push(Pipeline::new(device, format, inherited));
-            pipelines.len() - 1
+            Pipeline::new(device, format, inherited)
         }
     };
-    f(&mut pipelines[index])
+    pipelines.push(pipeline);
+    f(pipelines.last_mut().expect("pipeline inserted"))
 }
 
 struct Pipeline {
@@ -339,6 +364,7 @@ struct LensBinding {
     parameters: LensParameters,
     uniform: wgpu::Buffer,
     group: wgpu::BindGroup,
+    blur: Option<BlurBinding>,
 }
 
 impl Pipeline {
@@ -405,6 +431,7 @@ impl Pipeline {
             parameters,
             uniform,
             group,
+            blur: None,
         });
         self.cursor = self.bindings.len();
         self.bindings.len() - 1
@@ -489,6 +516,31 @@ mod tests {
                 pipeline.bind_backdrop(renderer.queue(), 2, second.view(), second.view(), changed);
             assert_ne!(pipeline.bindings[slot].group, group);
         });
+    }
+
+    #[test]
+    #[ignore = "requires a native GPU adapter"]
+    fn reuses_recent_lens_pipelines_across_format_and_group_combinations() {
+        let renderer = pollster::block_on(crate::shaders::preview::PreviewRenderer::new()).unwrap();
+        let device = renderer.device();
+        let formats = [
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::TextureFormat::Bgra8Unorm,
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+            wgpu::TextureFormat::Bgra8UnormSrgb,
+            wgpu::TextureFormat::Rgba16Float,
+        ];
+        with_pipeline(device, formats[0], false, |pipeline| pipeline.frame = 42);
+        for format in formats {
+            with_pipeline(device, format, true, |_| {});
+            if format != formats[0] {
+                with_pipeline(device, format, false, |_| {});
+            }
+            assert_eq!(
+                with_pipeline(device, formats[0], false, |pipeline| pipeline.frame),
+                42
+            );
+        }
     }
 
     #[test]

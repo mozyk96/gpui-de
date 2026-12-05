@@ -7,40 +7,39 @@ Use Rust 1.95 or newer. In a Cargo project, add `glide-ui` at version `1.0.0`. O
 Save this program as `src/main.rs` and run `cargo run` from a desktop session. Select **Add one**. The text starts at `0` and changes to `1`. Select the button again using Tab and Space.
 
 ```rust,no_run
-use glide_ui::{LaunchOptions, gld::{Document, Value, View}, prelude::*};
+use glide_ui::{app, gld::{Document, StateAccess}};
 
-fn main() -> Result<(), glide_ui::gld::Diagnostic> {
+# #[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn main() -> glide_ui::gpui::Result<()> {
     let document = Document::parse(r#"
         Column { padding: 20; gap: 8
             Text { text: $count }
             Button { text: "Add one"; on-click: "increment" }
         }
     "#)?;
-    let view = View::new(document).with_state("count", 0.)
-        .on("increment", |_, state, _, _| {
-            if let Value::Number(count) = state["count"] {
-                state.insert("count".into(), (count + 1.).into());
-            }
-        });
-    # #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    glide_ui::run(LaunchOptions::new("Counter"), |_, app| app.new(|_| view));
-    Ok(())
+    app("Counter").document(document).size(720., 480.)
+        .state("count", 0.)
+        .on("increment", |state| {
+            state.set("count", state.number("count").unwrap_or_default() + 1.);
+        })
+        .run()
 }
+# #[cfg(any(target_os = "android", target_os = "ios"))] fn main() {}
 ```
 
-Exercise: change the increment to `2.` and the button text to `"Add two"`. If the view reports an unknown action, check that the string in `on-click` matches `View::on`.
+Exercise: change the increment to `2.` and the button text to `"Add two"`. If the view reports an unknown action, check that the string in `on-click` matches `.on`. Use `.on_value` if the handler needs an event payload; `Action::text`, `Action::number`, and `Action::boolean` read it without matching on `Value`.
 
 ## 2. Bind controls and use a breakpoint
 
-Put editable application data in Rust state. In the Gallery, `Input { text: "Project name"; bind: "name" }` reads and writes the `name` entry, updating dependent elements. `Input`, `Checkbox`, and `Slider` accept `bind`. An optional `on-change` handler sees state after the write. To handle changes yourself, use `value: $name` with `on-change`. Omit both `value` and `bind` for an input that retains its own draft while mounted.
+Put editable application data in Rust state. `Input { text: "Project name"; bind: "name" }` reads and writes the `name` entry, updating dependent elements. `Input`, `Checkbox`, and `Slider` accept `bind`. An optional `on-change` handler sees state after the write. To handle changes yourself, use `value: $name` with `on-change`. Omit both `value` and `bind` for an input that retains its own draft while mounted.
 
-Resize the Gallery below 620 logical pixels. The `if $viewport.width < 620` branch changes the caption. `Row` wraps and `Column` stacks children. Use `Scroll` with a constrained height or `full: true` when content can grow beyond the window. Exercise: add an `else` branch to a checkbox-controlled section.
+Use `if $viewport.width < 620` to change the layout below 620 logical pixels. `Row` wraps and `Column` stacks children. Use `Scroll` with a constrained height or `full: true` when content can grow beyond the window. Exercise: add an `else` branch to a checkbox-controlled section.
 
 ## 3. Reuse parts and work on files
 
-Place shared components, styles, and themes in another `.gld` file and import it by relative path. Keep one root in the entry document. Use `View::load` for disk UI and `Document::embedded` with `include_str!` for distribution. Embedded documents do not need the source files or a watcher at runtime; they are parsed when loaded.
+Place shared components, styles, and themes in another `.gld` file and import it by relative path. Keep one root in the entry document. Use `app("My App").load("ui/main.gld")` for disk UI and pass `Document::embedded` with `include_str!` to `.document(...)` for distribution. Embedded documents are parsed at startup and need no external source files.
 
-Run `cargo run --example glide_gallery -- --watch` from the repository. Edit a label in `examples/gallery/components.gld`, save, and see it change without resetting the slider. To check error recovery, omit a closing brace, save, then fix it. The terminal reports the invalid save; the previous view remains visible. Use `cargo run --release --example glide_gallery` to exercise the embedded path.
+Run `cargo run --example minimal -- --watch` from the repository. Increment the counter, then edit a label in `examples/counter.gld`: the count stays. To check recovery, omit a closing brace, save, then fix it. The terminal reports the invalid save and keeps the previous view. Run without `--watch` to use the embedded UI.
 
 You can also test bindings without opening a window. This example loads an imported component and verifies the resulting tree:
 
@@ -84,12 +83,12 @@ Use `application`, `initialize`, and `open_window_with` for custom startup and m
 | Names and comments | Names begin with an ASCII letter or `_`; subsequent characters can include digits and `-`. `//` starts a line comment outside strings. |
 | Values | Double-quoted JSON strings, finite decimal numbers (including exponent notation), `true`, `false`, or bindings. Rust also supplies lists and records. |
 | Binding | `$name` reads a value; `$row.title` traverses record fields. `$viewport.width` and `$viewport.height` use logical pixels. `<` compares two numbers and yields a boolean. |
-| Condition | `if $ready { Text { text: "Ready" } } else { Text { text: "Waiting" } }`. `else` is optional; only the chosen branch is evaluated. |
+| Condition | `if $ready { Text { text: "Ready" } } else { Text { text: "Waiting" } }`. Use `else { if ... { ... } }` for a second condition; there is no `else if` syntax. Only the chosen branch is evaluated. |
 | List | `for row in $rows key $row.id { Text { text: $row.title } }`. Keys must be unique text or finite numbers within the loop. Use a persistent data ID when rows can reorder. |
 | Import | `import "parts.gld"`. Imported files declare components, styles, or themes. Import cycles and duplicate definitions produce diagnostics. |
 | Component | `component Heading { prop title: "Untitled"; Text { text: $title } }`. Use `Heading { title: "Settings" }` and declare a default for each property. Use a Rust factory when you need custom child content or native behavior. |
 | Style | `style body { padding: 12 }` and `Panel { style: "body" }`. Explicit properties override style defaults. |
-| Theme | `theme Night { text: "#eeeeee" }`. Select it with `with_theme("Night")` and read `$theme.text`. |
+| Theme | `theme Night { text: "#eeeeee" }`. Select it with `.theme("Night")` on the app and read `$theme.text`. |
 
 ## 6. Component and effect catalog
 
@@ -120,13 +119,13 @@ All built-ins accept `padding`, `width`, `height`, `radius`, `full`, `grow`, `sh
 
 Use `fade-in-ms: 180` for an entry transition. Set it to `0` or bind it to a Rust preference that supplies `0` when reduced motion is enabled.
 
-Set `opacity` between `0` and `1`. With `spring-opacity: true`, changes to that property use the native theme's control spring. Containers accept `on-pinch` and send the platform's incremental scale change as a number. Provide a button for devices without pinch events, as the Gallery does for glass opacity.
+Set `opacity` between `0` and `1`. With `spring-opacity: true`, changes to that property use the native theme's control spring. Containers accept `on-pinch` and send the platform's incremental scale change as a number. Provide a button for devices without pinch events.
 
 For dialogs, notifications, dock layouts, interactive data tables, and virtual lists, use the corresponding `widgets` modules in Rust. `effects::SceneLiquidGlass` samples and refracts the current scene on Linux and FreeBSD; `effects::LiquidGlass` runs the same material over an offscreen texture. `shaders` exposes WGSL validation and preview. Use `animation` for timelines, springs, and motion gestures. Canvas draws using the same GPUI window as the other elements.
 
 ### Choosing a renderer
 
-`renderer::RendererConfig` selects the graphics backend and adapter before the first window opens. Pass it to `LaunchOptions::renderer` or call `renderer::select` during custom startup. The builders accept a backend (`vulkan`, `opengl`, `directx12`, `metal`, `webgpu`, or `auto`) and a `Gpu` preference (`HighPerformance`, `LowPower`, `Name`, `AdapterId`, or `Auto`). `renderer::available()` lists the backends and adapters this process can actually use, and `RendererInfo::for_window` reports the active backend, GPU name and kind, device and vendor IDs, and driver. An unsupported request fails with the requested values and the candidates that were found; Glide never substitutes a different API silently. On Linux and FreeBSD the vendored WGPU backend honours Vulkan and OpenGL requests; DirectX 12, Metal, and WebGPU report an explicit unsupported-platform error.
+Use `.renderer(Backend::Vulkan).gpu(Gpu::LowPower)` before `.run()`, or pass `RendererConfig` to `LaunchOptions::renderer` for native startup. `renderer::available()` probes adapters without a window; `RendererInfo::for_window` reports the active backend, adapter, IDs, and driver for a Glide WGPU window. Linux and FreeBSD honor Vulkan, OpenGL, and explicit GPU selection. Windows uses the upstream D3D11 window backend, so a DX12 request returns an unsupported-backend error; **native Windows runtime testing has not been performed**. Explicit Metal and WebGPU selection is deferred.
 
 ### Liquid Glass and custom effects
 
@@ -136,7 +135,7 @@ Choose `regular` for a softly tinted pane, `clear` to reveal detail, `frosted` t
 
 On Linux and FreeBSD, `Glass::build_liquid()` uses the scene lens. Other targets use the `Glass::build()` backdrop-filter fallback without the optical parameters. `.gld` distances are logical pixels; `LiquidGlassStyle` distances are device pixels. The material samples content inside the current window.
 
-Run `cargo run --release --example glide_gallery -- --renderer vulkan` or substitute `opengl` to compare materials on the same moving grid. Selecting a preset resets blur and refraction to its defaults. The shader comparison shows the original backdrop, `aurora.wgsl`, and the result of applying `focus.wgsl` after Aurora. Move the pointer over the last panel to change its focus.
+Run `GLIDE_RENDERER=vulkan cargo run --example materials` or use `opengl`. The example shows frosted glass, the original backdrop, `aurora.wgsl`, and `focus.wgsl` applied after Aurora. Move the pointer over the last panel to change its focus when the window redraws.
 
 A custom effect is a WGSL module that samples the backdrop and writes over it. Declare the bindings from `effects::EFFECT_PRELUDE` (texture 0, sampler 1, and a uniform buffer 2 with resolution, time, bounds, pointer, and eight parameters), then append a fragment entry point:
 
@@ -149,9 +148,9 @@ A custom effect is a WGSL module that samples the backdrop and writes over it. D
 
 Load it with `effects::SceneEffect::open`, or validate an inline string with `SceneEffect::new`. `with_entry` selects another fragment entry point and `with_padding` copies more of the surrounding scene for effects that sample beyond their bounds. Paint it with `SceneEffect::paint(window, bounds, input)`, where `input` supplies time, a pointer in logical pixels, and eight parameters. Painting several effects in order composes them because each pass samples the previous result. Pipelines are cached per device and target format.
 
-For shared WGSL code, use `SceneEffect::open_with_imports`. The paths are relative to the main file; the files are prepended in order. Use `with_resources` to bind extra textures, samplers or buffers in group 1 on the window's device. In `.gld`, register the effect with `View::effect("aurora", effect)`, then use `Panel { effect: "aurora"; effect-params: "0.45" }`. A comma-separated list runs each named effect with the same parameters in order.
+For shared WGSL code, use `SceneEffect::open_with_imports`. Paths are relative to the main file and contents are prepended in order. Use `with_resources` for group 1 bindings on the window's device. Register `.effect("aurora", effect)` on the app, then use `Panel { effect: "aurora"; effect-params: "0.45" }`. A comma-separated list runs effects in order with the same parameters. On other targets, guard `effect:` with `if $scene-effects` and set the binding from Rust; an evaluated `effect:` there produces a platform diagnostic.
 
-For Hot Reload, clone the active `SceneEffect`, call `reload()` when `file_watch::FileWatch` reports a change to the main file or an import, and call `prepare(window)` to check the candidate against the window's GPU before swapping it in with `View::set_effect`. Keep the original when either check fails. The Gallery watches `examples/gallery/aurora.wgsl`; use `GLIDE_GALLERY_SHADER` to watch a different file.
+For shader Hot Reload, watch the main file and its imports with `file_watch::FileWatch`. In a native window update, call `reload_for_window(window)` and install the updated effect with `View::set_effect` only on success. `reload()` also validates against previously compiled live device/format pairs. A failed candidate preserves the working effect.
 
 
 ## 7. Cookbook, platform support, and migration
@@ -159,11 +158,10 @@ For Hot Reload, clone the active `SceneEffect`, call `reload()` when `file_watch
 - **Choose a GPU.** Build a `renderer::RendererConfig`, pass it to `LaunchOptions::renderer`, and inspect `renderer::available()` when you need a list of adapters. Persist the user's choice with `renderer::save` and `renderer::load`, then restart the process so the new device is created once.
 - **Add a custom effect.** Save a WGSL module that follows `effects::EFFECT_PRELUDE`, load it with `SceneEffect::open`, and paint it in a canvas above the content it should sample. Watch the file and call `reload()` to update without restarting.
 - **Tune Liquid Glass.** Start from a preset such as `LiquidGlassStyle::frosted()` and override `refraction`, `blur`, `thickness`, or `dispersion`. Apply `.scaled(window.scale_factor())` when values are authored in logical pixels.
-- **Add a dialog.** Register a button action, call `widgets::WindowExt::open_dialog` from the handler, and return a dialog with a title and content. The Gallery has a runnable example.
+- **Add a dialog.** Use `View::on` when an action needs the window and call `widgets::WindowExt::open_dialog` from that handler.
 - **Inspect a shader.** Run `cargo run --example shader_preview -- examples/gradient.wgsl > gradient.ppm`. Open the PPM to see the first frame. If compilation fails, use the emitted WGSL source diagnostic.
 - **Add an extra window.** Use `open_window` with a fresh `View` and `LaunchOptions`. Share application state using a Rust entity when both windows need to edit the same model.
 - **Troubleshoot reload.** Check the filename and imports in a diagnostic. A candidate is evaluated at the current viewport; test alternate branches by resizing and changing state.
-- **Migrate from GPUI-DE.** Change `gpui-de` in Cargo to `glide-ui` and Rust imports from `gpui_de` to `glide_ui`. The native API remains available; migrate one view at a time.
 
 Desktop uses the existing GPUI backend. Linux and FreeBSD have the vendored WGPU scene extensions; Windows and macOS use their upstream native backends. Android uses the Activity bridge with the `android-host` feature. Inspect the release verification record for tested targets. iOS and WebAssembly have no verified Glide application host. iOS needs a supported window and lifecycle integration; the Web needs an event loop, text/IME and accessibility adapters, and renderer integration for browser surfaces.
 
@@ -171,4 +169,14 @@ Desktop uses the existing GPUI backend. Linux and FreeBSD have the vendored WGPU
 
 `Document` parses and loads a source graph. `Document::resolve` evaluates it with a `State`, `Viewport`, and optional named theme. The `Resolved` tree is independent of a window. `View` validates built-in properties, renders using GPUI, and invalidates the entity after an action. Its retained native inputs and sliders use tree identity; `View::replace_document` validates before replacing a running document.
 
-Read the Rust API entries in the generated rustdoc for `gld`, `app`, `renderer`, `widgets`, `effects`, `animation`, `shaders`, and `desktop`. `renderer` owns backend and adapter selection; `effects` owns the Liquid Glass material and custom scene passes. For a complete working application, read `examples/glide_gallery.rs` and the two `.gld` files in `examples/gallery`.
+See `gld`, `app`, `renderer`, `widgets`, `effects`, `animation`, `shaders`, and `desktop` in rustdoc. `examples/minimal.rs` and `examples/materials.rs` are runnable applications. The library and CLI deny unsafe code in their own implementation; the vendored Linux and WGPU modules are explicit exemptions for platform code and FFI. The Android NativeActivity example and template use the unsafe linkage attribute to export the host entry point. External dependencies have their own policies.
+
+## 9. Command line and templates
+
+Install with `cargo install --path glide-cli --locked` from the checkout. `glide new hello --glide-path "$PWD"` uses the local Glide source; omit `--glide-path` when `glide-ui` is available in your Cargo registry. `glide init [PATH]` adds the dependency and a starter `ui/main.gld` if absent, retaining existing Rust and `.gld` files.
+
+Use `--template minimal` for a greeting, `desktop` for a styled counter and a bound input, or `mobile` for a responsive desktop preview and Android NativeActivity `cdylib`. The mobile template does not create an APK; use an Android NDK and Activity project. Type-check its native library with `glide check --lib --target aarch64-linux-android`; use `build` in place of `check` to link it with the NDK.
+
+`glide run` uses Cargo and watches disk UI by default. `--no-reload` disables watching. Choose `--renderer vulkan` or `--renderer opengl` and `--gpu high`, `--gpu low`, `--gpu name:Radeon`, or `--gpu id:0x1638`. The options override `UiApp` settings for this run. The templates load disk UI in debug mode and embed it in release mode. Use `--target` to pass a Cargo target and `--bin` to select a binary.
+
+`glide build` validates `.gld` and builds in release mode. `glide check` validates syntax and imports, then calls Cargo; app-provided bindings and actions are checked when the app starts or redraws. `glide fmt` formats `.gld` and Rust; `--check` reports changes without writing. `glide doctor` reports tools, Linux system dependencies, display environment, and available WGPU adapters without testing presentation.

@@ -321,6 +321,10 @@ pub struct WgpuContextHandle {
 }
 
 impl WgpuContextHandle {
+    pub(crate) fn lost_flag(&self) -> Arc<AtomicBool> {
+        self.device_lost.clone()
+    }
+
     pub(crate) fn from_resources(
         device: Arc<wgpu::Device>,
         queue: Arc<wgpu::Queue>,

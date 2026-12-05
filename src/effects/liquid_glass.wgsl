@@ -6,6 +6,7 @@ struct Lens {
     material: vec4<f32>,
     light: vec4<f32>,
     extras: vec4<f32>,
+    crop: vec4<f32>,
 }
 
 @group(0) @binding(0) var backdrop: texture_2d<f32>;
@@ -41,16 +42,22 @@ fn original_at(uv: vec2<f32>) -> vec4<f32> {
 
 fn glass_at(uv: vec2<f32>) -> vec4<f32> {
     if lens.optics.y > 0.0 {
-        return textureSampleLevel(frosted_backdrop, backdrop_sampler, uv, 0.0);
+        return textureSampleLevel(frosted_backdrop, backdrop_sampler,
+                                  cropped_uv(uv, textureDimensions(frosted_backdrop)), 0.0);
     }
     return original_at(uv);
+}
+
+fn cropped_uv(uv: vec2<f32>, extent: vec2<u32>) -> vec2<f32> {
+    let local = uv * lens.surface.xy - lens.crop.xy;
+    return clamp(local, vec2<f32>(0.5), lens.crop.zw - 0.5) / vec2<f32>(extent);
 }
 
 fn blur_sample(uv: vec2<f32>, first: bool) -> vec4<f32> {
     if first {
         return original_at(uv);
     }
-    return textureSampleLevel(backdrop, backdrop_sampler, uv, 0.0);
+    return textureSampleLevel(backdrop, backdrop_sampler, cropped_uv(uv, textureDimensions(backdrop)), 0.0);
 }
 
 fn blur_axis(uv: vec2<f32>, axis: vec2<f32>, first: bool) -> vec4<f32> {
@@ -69,11 +76,13 @@ fn blur_axis(uv: vec2<f32>, axis: vec2<f32>, first: bool) -> vec4<f32> {
     return color / total;
 }
 
-@fragment fn blur_horizontal(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+@fragment fn blur_horizontal(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    let uv = (position.xy + lens.crop.xy) / lens.surface.xy;
     return blur_axis(uv, vec2<f32>(1.0, 0.0), true);
 }
 
-@fragment fn blur_vertical(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+@fragment fn blur_vertical(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    let uv = (position.xy + lens.crop.xy) / lens.surface.xy;
     return blur_axis(uv, vec2<f32>(0.0, 1.0), false);
 }
 

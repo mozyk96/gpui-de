@@ -1,0 +1,18 @@
+Column {
+    full: true
+    padding: 24
+    gap: 16
+    Text {
+        text: "Glide Mobile"
+        font-size: 26
+    }
+    if $viewport.width < 500 {
+        Text {
+            text: "Compact layout"
+        }
+    } else {
+        Text {
+            text: "Wide layout"
+        }
+    }
+}

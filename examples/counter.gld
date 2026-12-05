@@ -1,0 +1,13 @@
+Column {
+    full: true
+    padding: 24
+    gap: 12
+    Text {
+        text: $count
+        font-size: 30
+    }
+    Button {
+        text: "Add one"
+        on-click: "increment"
+    }
+}

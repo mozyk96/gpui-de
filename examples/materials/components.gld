@@ -18,13 +18,3 @@ component SectionTitle {
     prop title: "Section"
     Text { text: $title; font-size: 20; color: $theme.accent }
 }
-
-component Feature {
-    prop title: "Feature"
-    prop description: ""
-    Column {
-        gap: 3
-        Text { text: $title }
-        Text { text: $description; color: $theme.muted }
-    }
-}

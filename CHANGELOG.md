@@ -1,6 +1,22 @@
 # Changelog
 
-## 1.0.0 (2026-12-02)
+## 1.0.0 — release candidate
+
+- Add `.gld` documents with imports, components, styles, themes, breakpoints,
+  keyed lists, reactive state, and Hot Reload that retains the previous valid UI.
+- Add `app`, `UiApp`, typed state access, and context-free action handlers.
+  Keep native GPUI lifecycle, widget, and custom component APIs available.
+- Add the `glide` CLI: `new`, `init`, `run`, `build`, `check`, `fmt`, and `doctor`,
+  with minimal, desktop, and Android/desktop-preview templates.
+- Add explicit Vulkan/OpenGL and GPU selection on Linux and FreeBSD, plus
+  renderer diagnostics. The upstream Windows renderer is D3D11; a DX12
+  request is rejected explicitly.
+- Add Liquid Glass presets and programmable in-scene WGSL effects. Reload
+  validates existing GPU targets before replacing a working pipeline. Reuse
+  cropped blur textures and bindings, and evict individual cache entries.
+- Use stable `.gld` widget IDs and report scene paint and platform errors.
+- Add English, Ukrainian, and Russian books and reusable materials and
+  shader examples. Retire the pre-release Gallery application.
 
 - First stable release. Linux x86_64 on Wayland is runtime-verified; FreeBSD,
   Windows, and Android keep their existing implementations but their native

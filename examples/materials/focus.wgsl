@@ -1,4 +1,4 @@
-// Pointer-controlled color grade for the second pass in the Gallery.
+// Pointer-controlled color grade for the second pass in the material example.
 struct EffectInput {
     resolution: vec4<f32>,
     bounds: vec4<f32>,

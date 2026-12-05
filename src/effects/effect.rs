@@ -292,9 +292,22 @@ impl SceneEffect {
 
     /// Re-read the source file. Returns `true` when new contents were accepted.
     ///
-    /// A failed parse leaves the previous valid effect intact, so a live
-    /// preview keeps rendering while the file is temporarily broken.
+    /// Validate the candidate on every device and format where this effect has
+    /// a working pipeline before committing it. If the effect has never been
+    /// prepared, use [`Self::reload_for_window`] to require GPU validation.
     pub fn reload(&mut self) -> Result<bool, SceneEffectError> {
+        self.reload_with(|_| Ok(()))
+    }
+
+    /// Reload only if the candidate also compiles for the given window.
+    pub fn reload_for_window(&mut self, window: &Window) -> Result<bool, SceneEffectError> {
+        self.reload_with(|candidate| candidate.prepare(window))
+    }
+
+    fn reload_with(
+        &mut self,
+        validate: impl FnOnce(&Self) -> Result<(), SceneEffectError>,
+    ) -> Result<bool, SceneEffectError> {
         let Some(path) = self.path.clone() else {
             return Ok(false);
         };
@@ -303,9 +316,35 @@ impl SceneEffect {
             return Ok(false);
         }
         let source = ShaderSource::parse(&text).map_err(SceneEffectError::Shader)?;
-        let reloaded = Self::from_source(source, Some(path))?.with_entry(self.entry.as_ref())?;
-        self.source = reloaded.source;
-        self.pipelines = reloaded.pipelines;
+        let mut candidate =
+            Self::from_source(source, Some(path))?.with_entry(self.entry.as_ref())?;
+        candidate.resources = self.resources.clone();
+        // Hold the old cache while taking its set of working targets. Clones of
+        // the old version keep using that cache, including already queued draws.
+        {
+            let previous = self
+                .pipelines
+                .lock()
+                .expect("effect pipeline lock poisoned");
+            for target in previous.iter() {
+                let Ok(state) = &target.state else { continue };
+                if state
+                    .device_lost
+                    .as_ref()
+                    .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
+                {
+                    continue;
+                }
+                candidate.prepare_target(
+                    &target.device,
+                    target.format,
+                    state.device_lost.clone(),
+                )?;
+            }
+            validate(&candidate)?;
+        }
+        self.source = candidate.source;
+        self.pipelines = candidate.pipelines;
         Ok(true)
     }
 
@@ -331,14 +370,31 @@ impl SceneEffect {
                 "the effect's group 1 resources belong to a different GPU device".into(),
             ));
         }
-        with_pipeline(
-            &self.pipelines,
+        self.prepare_target(
             context.device(),
             context.texture_format(),
+            Some(context.lost_flag()),
+        )
+    }
+
+    fn prepare_target(
+        &self,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        device_lost: Option<Arc<std::sync::atomic::AtomicBool>>,
+    ) -> Result<(), SceneEffectError> {
+        with_pipeline(
+            &self.pipelines,
+            device,
+            format,
             &self.source,
             &self.entry,
             self.resources.as_deref(),
-            |_| {},
+            |state| {
+                if device_lost.is_some() {
+                    state.device_lost = device_lost;
+                }
+            },
         )
     }
 
@@ -424,7 +480,7 @@ impl SceneEffect {
                     },
                 );
                 if let Err(error) = result {
-                    log::debug!("{error}");
+                    super::report_paint_error("encode scene effect", &error);
                 }
             },
         )
@@ -500,6 +556,7 @@ pub enum SceneEffectError {
 #[derive(Debug)]
 struct PipelineState {
     device: wgpu::Device,
+    device_lost: Option<Arc<std::sync::atomic::AtomicBool>>,
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
@@ -539,9 +596,16 @@ fn with_pipeline(
     {
         Some(index) => index,
         None => {
+            let memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+            let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
             let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
             let state = PipelineState::new(device, format, source, entry, resources);
-            let state = match pollster::block_on(validation.pop()) {
+            let errors = [
+                pollster::block_on(validation.pop()),
+                pollster::block_on(internal.pop()),
+                pollster::block_on(memory.pop()),
+            ];
+            let state = match errors.into_iter().flatten().next() {
                 None => Ok(state),
                 Some(error) => Err(format!("'{entry}': {error}").into()),
             };
@@ -645,6 +709,7 @@ impl PipelineState {
         });
         Self {
             device: device.clone(),
+            device_lost: None,
             layout,
             pipeline,
             sampler,
@@ -787,6 +852,37 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires a native GPU adapter"]
+    fn reload_retains_the_working_pipeline_when_wgpu_rejects_an_edit() {
+        let renderer = pollster::block_on(crate::shaders::preview::PreviewRenderer::new()).unwrap();
+        let format = crate::shaders::preview::PREVIEW_FORMAT;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("effect.wgsl");
+        let original = glow();
+        std::fs::write(&path, &original).unwrap();
+        let mut effect = SceneEffect::open(&path).unwrap();
+        effect
+            .prepare_target(renderer.device(), format, None)
+            .unwrap();
+        let cache = effect.pipelines.clone();
+
+        let rejected = original.replace("@location(0) uv", "@location(1) uv");
+        assert!(SceneEffect::new(&rejected).is_ok());
+        std::fs::write(&path, rejected).unwrap();
+        assert!(matches!(
+            effect.reload(),
+            Err(SceneEffectError::Pipeline(_))
+        ));
+        assert_eq!(effect.source().wgsl(), original);
+        assert!(Arc::ptr_eq(&cache, &effect.pipelines));
+
+        std::fs::write(&path, original.replace("1.0 - length", "0.8 - length")).unwrap();
+        assert!(effect.reload().unwrap());
+        assert!(!Arc::ptr_eq(&cache, &effect.pipelines));
+        assert!(effect.pipelines.lock().unwrap()[0].state.is_ok());
+    }
+
+    #[test]
     fn uniform_layout_matches_the_shader_declaration() {
         let input = EffectInput {
             time: 2.,
@@ -806,10 +902,10 @@ mod tests {
     }
 
     #[test]
-    fn the_gallery_demo_effects_are_valid() {
+    fn the_material_example_effects_are_valid() {
         for source in [
-            include_str!("../../examples/gallery/aurora.wgsl"),
-            include_str!("../../examples/gallery/focus.wgsl"),
+            include_str!("../../examples/materials/aurora.wgsl"),
+            include_str!("../../examples/materials/focus.wgsl"),
         ] {
             let effect = SceneEffect::new(source).unwrap();
             assert_eq!(effect.entry.as_ref(), "main");

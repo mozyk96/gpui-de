@@ -1,0 +1,8 @@
+Column {
+    full: true
+    padding: 24
+    Text {
+        text: "Hello from Glide"
+        font-size: 30
+    }
+}

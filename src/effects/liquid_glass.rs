@@ -3,12 +3,12 @@ mod pipeline;
 use crate::shaders::preview::{PREVIEW_FORMAT, PreviewRenderer, PreviewTarget, wgpu};
 use anyhow::ensure;
 use gpui_kit::{Bounds, DevicePixels, Result};
-pub(super) use pipeline::{LensBlur, LensPipeline, lens_uniform};
+pub(super) use pipeline::{BlurBinding, LensBlur, LensPipeline, lens_uniform};
 
 pub(super) const SHADER: &str = include_str!("liquid_glass.wgsl");
-/// Seven `vec4<f32>` fields, in the order declared by `Lens` in the shader.
-pub(super) const UNIFORM_SIZE: u64 = 7 * 16;
-pub(super) type LensParameters = [[u8; 4]; 28];
+/// Eight `vec4<f32>` fields, in the order declared by `Lens` in the shader.
+pub(super) const UNIFORM_SIZE: u64 = 8 * 16;
+pub(super) type LensParameters = [[u8; 4]; 32];
 
 /// Convert a GPUI color into the material's linear tint.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -358,6 +358,11 @@ impl LiquidGlassStyle {
             self.contrast,
             self.brightness,
             self.adaptive,
+            // Blur crop (full output by default).
+            0.,
+            0.,
+            target_width,
+            target_height,
         ]
         .map(f32::to_le_bytes)
     }
@@ -394,6 +399,7 @@ pub struct LiquidGlass {
     blur: LensBlur,
     uniform: wgpu::Buffer,
     backdrop_binding: Option<([wgpu::TextureView; 2], wgpu::BindGroup)>,
+    blur_binding: Option<BlurBinding>,
 }
 
 impl LiquidGlass {
@@ -406,6 +412,7 @@ impl LiquidGlass {
                 blur: LensBlur::new(device, PREVIEW_FORMAT),
                 uniform: lens_uniform(device),
                 backdrop_binding: None,
+                blur_binding: None,
             })
             .await?)
     }
@@ -457,9 +464,17 @@ impl LiquidGlass {
                 let rect = [0, 0, width, height];
                 queue.write_buffer(&self.uniform, 0, parameters.as_flattened());
                 let frosted = if style.blur > 0. {
-                    let frosted = self.blur.prepare(device, view);
-                    self.blur
-                        .draw(device, &mut encoder, view, &self.uniform, [rect; 2]);
+                    let frosted =
+                        self.blur
+                            .prepare(device, view.texture().format(), [width, height]);
+                    self.blur.draw(
+                        device,
+                        &mut encoder,
+                        view,
+                        &self.uniform,
+                        &mut self.blur_binding,
+                        [rect; 2],
+                    );
                     frosted
                 } else {
                     view.clone()
@@ -569,7 +584,8 @@ mod tests {
                 .unwrap();
             let reference = renderer.snapshot(&mut output).await.unwrap();
             let reference = reference.as_bytes(0).unwrap();
-            let edits: [(&str, fn(&mut LiquidGlassStyle)); 20] = [
+            type StyleEdit = (&'static str, fn(&mut LiquidGlassStyle));
+            let edits: [StyleEdit; 20] = [
                 ("radius", |style| style.radius = 31.),
                 ("blur", |style| style.blur = 20.),
                 ("refraction", |style| style.refraction = -22.),
@@ -601,8 +617,10 @@ mod tests {
                 let rendered = renderer.snapshot(&mut output).await.unwrap();
                 let rendered = rendered.as_bytes(0).unwrap();
                 let changed_pixels = reference
-                    .chunks_exact(4)
-                    .zip(rendered.chunks_exact(4))
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(rendered.as_chunks::<4>().0)
                     .filter(|(before, after)| {
                         before[..3]
                             .iter()
@@ -615,7 +633,11 @@ mod tests {
                     "{name} changed only {changed_pixels} pixels"
                 );
                 assert!(
-                    rendered.chunks_exact(4).all(|pixel| pixel[3] == 255),
+                    rendered
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .all(|pixel| pixel[3] == 255),
                     "{name} reduced opaque alpha"
                 );
                 assert_eq!(
@@ -627,8 +649,8 @@ mod tests {
                 if name == "blur" {
                     let energy = |image: &[u8]| {
                         let row = &image[(48 * 128 + 44) * 4..(48 * 128 + 84) * 4];
-                        row.chunks_exact(4)
-                            .collect::<Vec<_>>()
+                        row.as_chunks::<4>()
+                            .0
                             .windows(2)
                             .map(|pair| u32::from(pair[0][2].abs_diff(pair[1][2])))
                             .sum::<u32>()

@@ -1,9 +1,8 @@
-# GPUI-DE 1.0 release checkpoint
+# Glide native validation roadmap
 
-Goal: a native Rust UI SDK for Linux, Windows, and Android, preserving existing
-GPUI-DE call sites and the fluent GPUI element API. Version `1.0.0` is released
-with Linux x86_64 (Wayland) runtime-verified; the remaining cross-platform and
-live-desktop validation gates below are tracked for post-1.0 verification.
+This file records the native SDK validation baseline that predates the Glide
+release candidate. See [validation/GLIDE.md](validation/GLIDE.md) for current
+scope and results.
 
 ## Progress
 
@@ -64,7 +63,7 @@ live-desktop validation gates below are tracked for post-1.0 verification.
   refraction with unchanged pixels outside the lens.
   The [embedded GPUI-CE backend](vendor/gpui-ce/README.md) snapshots the
   current scene layer on the GPU in draw order. Standard Linux and FreeBSD
-  builds of `gpui_de::application` and `run` select it automatically;
+  builds of `glide_ui::application` and `run` select it automatically;
   applications do not need a Cargo override, helper script, or custom cfg.
   Stock GPUI windows reject scene passes without inserting a primitive.
   `SceneLiquidGlass` keeps one parameter buffer and bind group per lens slot
@@ -127,7 +126,7 @@ live-desktop validation gates below are tracked for post-1.0 verification.
 - Linux release size: the current vendored build of
   `cargo build --release --example minimal` with default assets produced
   59,328,400 bytes on this host, or 44,110,080 bytes with
-  `objcopy --strip-all`. `nm -C` found no GPUI-DE shader or animation
+  `objcopy --strip-all`. `nm -C` found no SDK shader or animation
   symbols in the example. The earlier `component`-only baseline was
   58,439,496 bytes unstripped; the embedded backend accounts for the
   current difference.
@@ -190,7 +189,7 @@ live-desktop validation gates below are tracked for post-1.0 verification.
 ## Local release artifact
 
 Run `cargo package --locked --offline` from a clean checkout to build and verify
-`target/package/gpui-de-1.0.0.crate` using the cached dependency sources.
+the historical package archive using the cached dependency sources.
 The Cargo package contains the embedded backend sources, public examples,
 WGSL files, licenses, changelog, and this checkpoint. Package verification
 builds on the host platform; it does not exercise the native release gates above.

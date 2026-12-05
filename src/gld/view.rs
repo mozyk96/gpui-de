@@ -24,6 +24,23 @@ pub struct Action {
     pub value: Option<Value>,
 }
 
+impl Action {
+    /// Read a text event payload, such as an input's new contents.
+    pub fn text(&self) -> Option<&str> {
+        self.value.as_ref()?.as_text()
+    }
+
+    /// Read a numeric event payload, such as a slider value.
+    pub fn number(&self) -> Option<f64> {
+        self.value.as_ref()?.as_number()
+    }
+
+    /// Read a boolean event payload, such as a checkbox's new state.
+    pub fn boolean(&self) -> Option<bool> {
+        self.value.as_ref()?.as_bool()
+    }
+}
+
 type Handler = Rc<dyn Fn(Action, &mut State, &mut Window, &mut App)>;
 type Factory =
     Rc<dyn Fn(&Resolved, Vec<AnyElement>, &mut Window, &mut Context<View>) -> AnyElement>;
@@ -136,6 +153,13 @@ impl View {
     /// Read the current Rust state.
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    /// Validate bindings, controls and registered actions at the given viewport.
+    pub fn validate_at(&mut self, viewport: Viewport) -> Result<(), Diagnostic> {
+        self.resolve(&self.document, viewport)?;
+        self.viewport = Some(viewport);
+        Ok(())
     }
 
     /// Update state from Rust and invalidate the rendered view.
@@ -308,13 +332,22 @@ impl View {
                             );
                         };
                         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-                        for name in names.split(',').map(str::trim) {
-                            if !self.effects.contains_key(name) {
-                                return Err(node.error(format!("unknown scene effect '{name}'")));
+                        {
+                            for name in names.split(',').map(str::trim) {
+                                if !self.effects.contains_key(name) {
+                                    return Err(
+                                        node.error(format!("unknown scene effect '{name}'"))
+                                    );
+                                }
                             }
+                            true
                         }
-                        let _ = names;
-                        cfg!(any(target_os = "linux", target_os = "freebsd"))
+                        #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+                        {
+                            return Err(node.error(format!(
+                                "scene effect '{names}' requires Glide's Linux or FreeBSD WGPU window renderer; guard it with a platform capability binding"
+                            )));
+                        }
                     }
                     "effect-params" => {
                         properties.contains_key("effect")
@@ -402,6 +435,8 @@ impl View {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let path = format!("{parent}{}:{}", node.key().len(), node.key());
+        let id = SharedString::from(path.clone());
+        let control_id = || SharedString::from(format!("{path}:control"));
         let children: Vec<_> = node
             .children()
             .iter()
@@ -411,7 +446,6 @@ impl View {
             return factory(node, children, window, cx);
         }
         let properties = node.properties();
-        let id = SharedString::from(node.key().to_owned());
         let body = match node.kind() {
             "Row" => div().flex().flex_row().flex_wrap(),
             "Column" | "Panel" | "List" | "Scroll" => div().flex().flex_col(),
@@ -491,8 +525,11 @@ impl View {
                         canvas(
                             |_, _, _| {},
                             move |bounds, _, window, _| {
-                                let _ =
-                                    lens.paint(window, bounds, style.scaled(window.scale_factor()));
+                                if let Err(error) =
+                                    lens.paint(window, bounds, style.scaled(window.scale_factor()))
+                                {
+                                    crate::effects::report_paint_error("paint .gld Glass", &error);
+                                }
                             },
                         )
                         .absolute()
@@ -523,7 +560,7 @@ impl View {
                 text
             }
             "Button" => {
-                let mut button = Button::new("control")
+                let mut button = Button::new(control_id())
                     .label(label(properties))
                     .disabled(flag(properties, "disabled"));
                 if let Some(name) = text(properties, "on-click") {
@@ -541,7 +578,7 @@ impl View {
             }
             "Checkbox" => {
                 let disabled = flag(properties, "disabled");
-                let mut checkbox = Checkbox::new("control")
+                let mut checkbox = Checkbox::new(control_id())
                     .label(label(properties))
                     .checked(flag(properties, "checked"))
                     .disabled(disabled)
@@ -555,7 +592,7 @@ impl View {
                 div().child(checkbox)
             }
             "Progress" => div().child(
-                Progress::new("control")
+                Progress::new(control_id())
                     .value(number(properties, "value").expect("validated progress value")),
             ),
             "Input" | "Slider" => {
@@ -564,7 +601,9 @@ impl View {
                 self.controls.insert(path.clone(), control);
                 div().child(element)
             }
-            "Tabs" | "Menu" | "Table" | "Separator" => div().child(self.render_catalog(node, cx)),
+            "Tabs" | "Menu" | "Table" | "Separator" => {
+                div().child(self.render_catalog(node, control_id(), cx))
+            }
             "Spacer" => div(),
             _ => unreachable!("only validated nodes are rendered"),
         };
@@ -618,30 +657,38 @@ impl View {
         if let Some((effects, params, started)) = effect_paint {
             use crate::effects::EffectInput;
             use crate::gpui::canvas;
-            body = body.relative().child(
-                canvas(
-                    |_, _, _| {},
-                    move |bounds, _, window, _| {
-                        let mouse = window.mouse_position();
-                        let pointer = [
-                            f32::from(mouse.x - bounds.origin.x),
-                            f32::from(mouse.y - bounds.origin.y),
-                        ];
-                        let input = EffectInput {
-                            time: started.elapsed().as_secs_f32(),
-                            pointer,
-                            params,
-                        };
-                        for effect in &effects {
-                            let _ = effect.paint(window, bounds, input);
-                        }
-                    },
-                )
-                .absolute()
-                .left(px(0.))
-                .top(px(0.))
-                .size_full(),
-            );
+            body = body
+                .relative()
+                .on_mouse_move(cx.listener(|_, _, _, cx| cx.notify()))
+                .child(
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, _| {
+                            let mouse = window.mouse_position();
+                            let pointer = [
+                                f32::from(mouse.x - bounds.origin.x),
+                                f32::from(mouse.y - bounds.origin.y),
+                            ];
+                            let input = EffectInput {
+                                time: started.elapsed().as_secs_f32(),
+                                pointer,
+                                params,
+                            };
+                            for effect in &effects {
+                                if let Err(error) = effect.paint(window, bounds, input) {
+                                    crate::effects::report_paint_error(
+                                        "paint .gld scene effect",
+                                        &error,
+                                    );
+                                }
+                            }
+                        },
+                    )
+                    .absolute()
+                    .left(px(0.))
+                    .top(px(0.))
+                    .size_full(),
+                );
         }
         let body = body.id(id);
         let body = if node.kind() == "Scroll" {
@@ -854,6 +901,7 @@ fn color(text: &str) -> Option<Hsla> {
 #[cfg(all(test, feature = "test-support"))]
 mod tests {
     use super::*;
+    use crate::gld::StateAccess;
     use crate::gpui::{AppContext, TestAppContext, test::TestWindowExt};
     use gpui_kit as gpui;
     use std::cell::Cell;
@@ -863,20 +911,26 @@ mod tests {
         let document = Document::parse(
             r#"Column {
                 Button { text: "Increment"; on-click: "increment" }
-                CustomLabel { count: $count }
+                Column {
+                    Button { text: "Reset"; on-click: "reset" }
+                    CustomLabel { count: $count }
+                }
             }"#,
         )
         .unwrap();
         let rendered = Rc::new(Cell::new(None));
         let readout = rendered.clone();
-        let ui = View::new(document)
-            .with_state("count", 0.)
-            .on("increment", |_, state, _, _| {
-                let Value::Number(count) = state["count"] else {
-                    unreachable!()
-                };
-                state.insert("count".into(), (count + 1.).into());
+        let ui = crate::app("Regression")
+            .document(document)
+            .state("count", 0)
+            .on("increment", |state| {
+                state.set("count", state.number("count").unwrap() + 1.);
             })
+            .on("reset", |state| {
+                state.set("count", 0);
+            })
+            .into_view()
+            .unwrap()
             .component("CustomLabel", move |node, _, _, _| {
                 let Value::Number(count) = node.properties()["count"] else {
                     unreachable!()
@@ -892,13 +946,16 @@ mod tests {
                 .update(app, |_, window, app| {
                     window.render_frame(app);
                     assert_eq!(readout.get(), Some(0.));
-                    window.click("control", app);
+                    window.click("4:root2:/0:control", app);
                     view.update(app, |view, cx| {
                         let invalid = Document::parse("Unknown {}").unwrap();
                         assert!(view.replace_document(invalid, cx).is_err());
                     });
                     window.render_frame(app);
                     assert_eq!(readout.get(), Some(1.));
+                    window.click("4:root2:/12:/0:control", app);
+                    window.render_frame(app);
+                    assert_eq!(readout.get(), Some(0.));
                 })
                 .unwrap();
         });

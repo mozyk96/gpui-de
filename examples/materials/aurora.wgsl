@@ -1,4 +1,4 @@
-// Gallery demo effect. Edit this file while the Gallery runs to Hot Reload it.
+// Aurora color grade for the material example.
 // The binding contract is documented in glide_ui::effects::EFFECT_PRELUDE.
 
 struct EffectInput {

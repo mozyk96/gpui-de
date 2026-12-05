@@ -11,28 +11,12 @@
 //! ## Desktop quick start
 //!
 //! ```no_run
-//! use glide_ui::prelude::*;
-//!
-//! struct Hello;
-//!
-//! impl Render for Hello {
-//!     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-//!         div()
-//!             .size_full()
-//!             .flex()
-//!             .items_center()
-//!             .justify_center()
-//!             .child("Hello from Glide")
-//!     }
+//! # #[cfg(all(feature = "component", not(any(target_os = "android", target_os = "ios"))))]
+//! fn main() -> glide_ui::gpui::Result<()> {
+//!     glide_ui::app("Hello").load("ui/main.gld").run()
 //! }
-//!
-//! fn main() {
-//!     # #[cfg(not(any(target_os = "android", target_os = "ios")))]
-//!     glide_ui::run(
-//!         LaunchOptions::new("Hello"),
-//!         |_, cx| cx.new(|_| Hello),
-//!     );
-//! }
+//! # #[cfg(not(all(feature = "component", not(any(target_os = "android", target_os = "ios")))))]
+//! # fn main() {}
 //! ```
 //!
 //! See [`app::initialize`] and [`app::open_window_with`] for a custom
@@ -66,6 +50,8 @@ pub mod widgets;
 pub mod workspace;
 
 pub use app::{ColorMode, LaunchOptions, initialize, open_window, open_window_with};
+#[cfg(feature = "component")]
+pub use app::{UiApp, app};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use app::{application, run, run_simple, try_run};
 pub use effects::{Glass, GlassTint};

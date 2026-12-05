@@ -1,0 +1,3 @@
+Glide CLI is distributed under the Apache License, Version 2.0.
+It uses the Glide UI library to parse .gld files and query graphics adapters.
+See the Glide UI package's NOTICE for upstream renderer and toolkit attribution.

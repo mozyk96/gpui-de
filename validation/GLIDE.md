@@ -1,98 +1,74 @@
-# Glide migration verification
+# Glide 1.0.0 release candidate verification
 
-The native GPUI-DE 1.0.0 baseline is commit `076f62f`. The migration is
-under development at package version `1.0.0`. This record separates check,
-build, runtime, and publication results.
+2026-12-05 · Linux x86_64, KDE Wayland, Rust 1.100.1 unless noted.
+Current audit dispositions are in `AUDIT.md` in the source repository.
 
-| Target | Verification |
+## Platform and rendering
+
+| Target | Evidence |
 |---|---|
-| Linux x86_64 | All-feature regression tests, headless native widget and GPU tests, and release Gallery build. Wayland presented a new Vulkan-rendered frame after an invalid import save was repaired. The same Gallery binary mapped a window using the X11 backend on XWayland. |
-| Windows x86_64 GNU | Library and examples type-checked with LLVM resource tools and `GPUI_RENDER_ALLOW_MISSING_DXBC=1`. This does not validate native MSVC shader generation or Windows runtime behavior. |
-| Android ARM64 | Library and examples type-checked with `android-host`. An APK was not built or run in this migration. |
-| macOS ARM64 | Library and examples type-checked. The dependency `block` reported a future compiler-compatibility warning. No native link or GUI run. |
-| iOS ARM64 | Library type-checked. No app host, native link, simulator, or device test. |
-| FreeBSD x86_64 | Linux-hosted cross-check requires a FreeBSD fontconfig/sysroot. The fontconfig dynamic-loading workaround does not compile with the current dependency set. Runtime untested. |
-| WebAssembly | Library type-checked in a diagnostic run enabling the required unstable Rust feature for `wasm_thread`. Stable Rust rejects that upstream dependency. No browser application was built or run. |
+| Linux x86_64 / Wayland | Actual Vulkan (RADV RENOIR, `0x1638`) and OpenGL (radeonsi, Renoir) windows and screenshots. |
+| Linux X11 | Shared backend covered by tests; an earlier migration check mapped the Gallery through XWayland. No dedicated X11 runtime pass. |
+| Windows GNU x86_64 | Default-feature library, CLI and examples type-checked with `GPUI_RENDER_ALLOW_MISSING_DXBC=1 RC=llvm-windres cargo check --locked --workspace --target x86_64-pc-windows-gnu --lib --bins --examples`. All-feature cross-check was blocked by the missing MinGW C compiler for Tree-sitter. The type-check override omits the upstream D3D11 shader objects. **Native Windows build/runtime testing has not been performed.** |
+| Android ARM64 | The two `android-host` examples and generated mobile `cdylib` type-checked. The generated library also built in release mode through `glide build --lib --target aarch64-linux-android` using Android NDK r28c (API 28). `llvm-readelf` confirmed the `ANativeActivity_onCreate` export in `libmobile_app.so`. APK packaging and device runtime were not exercised. |
+| FreeBSD x86_64 | Shares the Linux WGPU backend; no FreeBSD runtime or suitable sysroot. |
+| macOS ARM64 / iOS ARM64 | Earlier migration type-checks only. No native runtime or iOS app host verified. |
+| WebAssembly | Earlier diagnostic type-check used an unstable Rust feature required by the upstream thread dependency. No stable browser build or runtime verified. |
 
-Rust 1.95.0 checked the library and Gallery on Linux. The three books are
-compiled as rustdoc examples. `bash validation/docs.sh` checks their
-numbered sections, component rows, and code samples and generates the site.
+Windows' pinned `gpui_ce_platform` calls `gpui_ce_windows::WindowsPlatform`,
+whose `window.rs` constructs `DirectXRenderer` around a D3D11 device. WGPU's
+DX12 feature does not change that window path. Glide rejects explicit DX12
+requests; enabling them requires a WGPU Windows surface integration rather
+than a second DirectX renderer.
 
-## Performance
+The final Gallery process exercised imported `.gld` updates, Liquid Glass, and
+three panels showing the original, Aurora, and Aurora followed by Focus. On
+both renderers, a malformed `.gld` import reported the source location and
+left the interface visible. A WGSL edit changed the fragment input to
+`@location(1)`, valid in isolation but incompatible with the vertex output.
+WGPU rejected the edit while the previous effect continued rendering. A valid
+replacement updated the Aurora panels while the unfiltered panel stayed the
+same RGB at the sampled coordinate `(230, 265)` (`21, 40, 64`) on both backends.
+The original and recovered photos also showed visible blur and refraction on
+overlapping colored shapes.
 
-`cargo bench --locked --bench gld` runs on the optimized compiler profile
-and reports mean wall-clock times. On an AMD Ryzen 5 5600H with Rust
-1.100.1, a small document parsed in about 2 µs. The 1,000-row keyed component
-tree took 794 µs before the resolver stopped cloning the Rust list and
-646 µs afterwards in the same workload. This is a local measurement of
-parsing and evaluation, excluding GPU drawing and display latency.
+The local artifacts are `/tmp/opencode/glide-final-visual/{vulkan,opengl}/`
+(`gallery.png`, `rejected-edits.png`, `recovered.png`, `effects-*.png`, and
+backend logs). The Gallery app was removed after capture. Run
+`GLIDE_RENDERER=vulkan cargo run --example materials` or set
+`GLIDE_RENDERER=opengl` to render the retained example. The optical blur uses
+two cropped intermediates and cached bindings; the backdrop snapshot is still
+shared at window size. Headless `WGPU_BACKEND=gl` previously failed to create a
+surfaceless device on this host (`Device(Lost)`); OpenGL evidence is from live
+Wayland presentation.
 
-## Renderer, materials, and effects
+## Build, test, and CLI checks
 
-- On Linux/KDE Wayland, the Gallery created a Vulkan window on AMD Radeon
-  (RADV RENOIR, device `0x1638`) and an OpenGL window on the display's
-  integrated Radeon adapter. An explicit Vulkan request for the NVIDIA
-  GTX 1650 (`0x1f9d`) also opened the Gallery. The headless probe's EGL adapter
-  list differed from the live Wayland display, so the Gallery's OpenGL
-  control uses the display adapter. Requesting a nonexistent Vulkan adapter
-  exited with an error that listed the available adapters.
-- Visually checked the layered Liquid Glass demo and the original/two-pass
-  shader comparison at 1× scale. Narrowing the Gallery below 620 logical
-  pixels switched it to its compact layout. A malformed shader edit produced a source
-  diagnostic, then an atomic replacement changed the visible effect without
-  restarting the Gallery.
-- Offscreen GPU tests exercise refraction, preservation of pixels outside
-  the lens, bind-group reuse, and a custom effect with a bound texture.
-  Device/format pipeline reuse and per-frame uniform slots keep steady-state
-  preparation separate from first-use compilation. Backdrop copies are
-  restricted to the clipped effect region plus its sampling reach; passes
-  still use a reusable full-size snapshot.
-- A local `cargo bench --bench gld` run measured 1.93 µs for parsing a small
-  document and 659.75 µs for resolving 1,000 keyed rows. These are CPU
-  parse/resolve results; the Gallery's FPS is an estimate of UI rendering
-  cadence and does not measure GPU execution, VRAM, or display latency.
-- Explicit DirectX 12, Metal, and WebGPU requests are unsupported by
-  Glide's configurable renderer. The Windows GNU Gallery was type-checked
-  with `GPUI_RENDER_ALLOW_MISSING_DXBC=1`; Windows and FreeBSD runtimes were
-  not exercised. Live fractional DPI, dedicated GPU and memory benchmarks,
-  and comparison with Apple's material remain open.
+| Check | Command or evidence |
+|---|---|
+| Host regression suite | `cargo test --locked --workspace --all-features --lib --bins`: 154 framework tests and 2 CLI tests passed, with 16 opt-in framework tests. Includes Rust action dispatch, separate nested IDs, retained controls, `.gld` reload and CLI init preservation. The earlier all-target host suite also passed. |
+| Vulkan GPU regressions | `WGPU_BACKEND=vulkan cargo test --locked --all-features --lib effects:: -- --include-ignored` and the equivalent `shaders::` suite: 20 effect tests and 6 shader tests passed. Includes material pixel readback, cache reuse, and GPU-rejected shader reload. |
+| Lints and formatting | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` and `cargo fmt --all -- --check`. |
+| Feature boundaries | `cargo check --locked --no-default-features` and `cargo check --locked --no-default-features --features component` passed. |
+| Documentation | `RUSTDOCFLAGS='-D warnings' bash validation/docs.sh`: 32 doctests, English/Ukrainian/Russian outline and example parity, HTML and Rust API docs. |
+| Release and minimum Rust version | `cargo build --locked --release --workspace --examples`; `cargo +1.95.0 check --locked --workspace --lib --bins --examples`. |
+| Package and install | `cargo package --locked --workspace --allow-dirty` built and verified both archives, using Cargo's temporary registry for the dependency between them. `cargo install --locked --path glide-cli` installed `glide` into an isolated root. |
+| Templates and commands | `glide new --glide-path` generated each template; all three passed `glide fmt`, `glide fmt --check`, `glide check` and `glide build` on Linux. Tests validate the template bindings at compact and wide viewports. `glide init` preserved the existing Rust source and subsequent `init` kept the existing `.gld`. `glide doctor` found RADV and NVIDIA Vulkan adapters and a headless NVIDIA OpenGL adapter. Negative CLI checks reported missing imports, formatting differences, and unsupported DX12. |
 
-### Liquid Glass completion
+`glide run --renderer vulkan --gpu id:0x1638 --target x86_64-unknown-linux-gnu`
+opened the generated minimal app. The malformed edit produced a source
+diagnostic; the repaired label appeared without restarting (see `cli-*.png`
+in the same local artifact directory). The generated desktop and mobile
+preview release executables ran from a directory without their `.gld`
+sources. The retained materials example opened on both Vulkan and OpenGL.
 
-- The material uses a separate Gaussian backdrop blur, rounded-bevel
-  refraction, and premultiplied scene compositing. See `NOTICE` for the
-  Berrygram reference and licensing boundary.
-- `cargo test --locked --all-features --lib` passed (153 tests; 13 opt-in).
-  `WGPU_BACKEND=vulkan cargo test --locked --all-features --lib effects::
-  -- --include-ignored` passed all 17 effect tests. Readback checks each
-  material input independently, including tint channels, light axes,
-  reduced checker contrast under wide blur, coverage outside the lens,
-  and suppression of hidden RGB at transparent edges.
-- Captured actual Gallery frames on KDE Wayland: Vulkan on Radeon/RADV
-  RENOIR and OpenGL on Radeon/radeonsi. Both showed the frosted preset, a
-  low-opacity lens with the refracted grid still visible, and the two-pass
-  WGSL comparison. An invalid shader save kept a valid frame and produced a
-  diagnostic; a valid replacement changed the Aurora pixels on both
-  backends while the original panel stayed unchanged.
-- On this machine, `WGPU_BACKEND=gl` fails to create the surfaceless device
-  (`Device(Lost)`), including with serial tests and Mesa software rendering
-  requested. OpenGL evidence for this change comes from the Wayland window.
-- Zero blur skips both passes. Nonzero blur uses two reusable full-size
-  intermediates and limits work to the lens and its sampling margin in a
-  scene. Radii greater than 24 device pixels spread the capped kernel over a
-  larger area, so very large radii can retain fine patterns. Opacity groups
-  that inherit a backdrop use a full-scene snapshot. GPU timing, memory
-  profiling, and further optimization are deferred.
-- `bash validation/docs.sh` passed the localized outline/example checks,
-  31 doctests, and three-language site generation.
+In the earlier migration baseline, a local `cargo bench --bench gld` measured
+about 2 µs to parse a small document and about 0.66 ms to resolve 1,000 keyed
+rows. These timings exclude GPU work and display latency.
 
-## Remaining release work
+## Outstanding verification
 
-- Run the independent release audit after the graphical changes.
-- Exercise the Windows native build and GUI, Android touch and lifecycle on
-  device, macOS and FreeBSD runtimes, and platform accessibility with a live
-  assistive-technology client.
-- Complete the advanced localized reference and catalog, and the remaining
-  declarative motion and gesture APIs listed in [`PLAN.md`](../PLAN.md).
-- Verify the new GitHub and crates.io artifacts before retiring the previous
-  releases. No previous artifact has been removed or yanked.
+Independent final audit; native Windows runtime and DXBC generation; Android
+APK packaging and device execution; FreeBSD and macOS runtime; dedicated X11,
+fractional DPI, live accessibility, desktop portals and tray interaction.
+No packages were published and no previous release was retired.

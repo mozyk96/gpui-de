@@ -27,6 +27,36 @@ use std::{
 /// Named data supplied by Rust. Bindings read these values without mutating them.
 pub type State = BTreeMap<String, Value>;
 
+/// Typed access to a set of `.gld` bindings.
+pub trait StateAccess {
+    /// Set or replace a binding.
+    fn set(&mut self, name: impl Into<String>, value: impl Into<Value>);
+    /// Read a text binding, if present with the expected type.
+    fn text(&self, name: &str) -> Option<&str>;
+    /// Read a number binding, if present with the expected type.
+    fn number(&self, name: &str) -> Option<f64>;
+    /// Read a boolean binding, if present with the expected type.
+    fn boolean(&self, name: &str) -> Option<bool>;
+}
+
+impl StateAccess for State {
+    fn set(&mut self, name: impl Into<String>, value: impl Into<Value>) {
+        self.insert(name.into(), value.into());
+    }
+
+    fn text(&self, name: &str) -> Option<&str> {
+        self.get(name)?.as_text()
+    }
+
+    fn number(&self, name: &str) -> Option<f64> {
+        self.get(name)?.as_number()
+    }
+
+    fn boolean(&self, name: &str) -> Option<bool> {
+        self.get(name)?.as_bool()
+    }
+}
+
 /// A value shared by Rust, component properties, and `.gld` bindings.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -40,6 +70,32 @@ pub enum Value {
     List(Vec<Value>),
     /// Named fields accessed with dot notation.
     Record(State),
+}
+
+impl Value {
+    /// Borrow the string if this value is text.
+    pub fn as_text(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// Read the value if it is numeric.
+    pub fn as_number(&self) -> Option<f64> {
+        match self {
+            Self::Number(number) => Some(*number),
+            _ => None,
+        }
+    }
+
+    /// Read the value if it is boolean.
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            Self::Bool(value) => Some(*value),
+            _ => None,
+        }
+    }
 }
 
 impl From<&str> for Value {
@@ -63,6 +119,30 @@ impl From<bool> for Value {
 impl From<f64> for Value {
     fn from(value: f64) -> Self {
         Self::Number(value)
+    }
+}
+
+impl From<i32> for Value {
+    fn from(value: i32) -> Self {
+        Self::Number(value.into())
+    }
+}
+
+impl From<f32> for Value {
+    fn from(value: f32) -> Self {
+        Self::Number(value.into())
+    }
+}
+
+impl<T: Into<Value>> From<Vec<T>> for Value {
+    fn from(values: Vec<T>) -> Self {
+        Self::List(values.into_iter().map(Into::into).collect())
+    }
+}
+
+impl From<State> for Value {
+    fn from(value: State) -> Self {
+        Self::Record(value)
     }
 }
 
@@ -90,7 +170,12 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
-    fn new(source: &str, line: usize, column: usize, message: impl Into<String>) -> Self {
+    pub(crate) fn new(
+        source: &str,
+        line: usize,
+        column: usize,
+        message: impl Into<String>,
+    ) -> Self {
         Self {
             source: source.into(),
             line,
@@ -213,6 +298,30 @@ impl Document {
             sources: loader.sources,
         })
     }
+}
+
+/// Validate the syntax and imports of a `.gld` file, including import-only files.
+///
+/// Runtime bindings, custom components, and registered actions are checked by
+/// the application, which supplies the state and handlers.
+pub fn check_file(path: impl AsRef<Path>) -> Result<(), Diagnostic> {
+    let path = path.as_ref();
+    Loader {
+        read: |path: &Path| std::fs::read_to_string(path).map_err(|error| error.to_string()),
+        canonical: |path: &Path| path.canonicalize().map_err(|error| error.to_string()),
+        active: Vec::new(),
+        sources: BTreeSet::new(),
+        components: BTreeMap::new(),
+        styles: BTreeMap::new(),
+        themes: BTreeMap::new(),
+    }
+    .visit(path, true)?;
+    Ok(())
+}
+
+/// Format a document or an import-only source without changing tokens or comments.
+pub fn format_source(name: &str, source: &str) -> Result<String, Diagnostic> {
+    parser::format(name, source)
 }
 
 fn logical_path(path: &Path) -> Result<PathBuf, String> {
@@ -340,6 +449,28 @@ pub use view::{Action, View};
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn formatter_preserves_comments_strings_and_optional_semicolons() {
+        let source = "// lead\r\nColumn { padding: 10 // units\r\n if $ok { Text{text:\"// } escaped \\\"\"} } else { Text { text:$name } } }";
+        let formatted = format_source("sample.gld", source).unwrap();
+        assert_eq!(
+            formatted,
+            "// lead\nColumn {\n    padding: 10 // units\n    if $ok {\n        Text {\n            text: \"// } escaped \\\"\"\n        }\n    } else {\n        Text {\n            text: $name\n        }\n    }\n}\n"
+        );
+        assert_eq!(format_source("sample.gld", &formatted).unwrap(), formatted);
+        let state = State::from([("ok".into(), true.into())]);
+        let resolve = |text: &str| {
+            Document::parse(text)
+                .unwrap()
+                .resolve(&state, Viewport::new(100., 100.), None)
+                .unwrap()
+        };
+        assert_eq!(
+            resolve(source).children()[0].properties(),
+            resolve(&formatted).children()[0].properties()
+        );
+    }
 
     #[test]
     fn resolves_imports_styles_components_and_keyed_reactive_lists() {

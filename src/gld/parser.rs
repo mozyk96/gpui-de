@@ -62,10 +62,11 @@ struct Parser<'a> {
     start: usize,
     lines: Vec<usize>,
     next: Token,
+    statements: Option<Vec<usize>>,
 }
 
-pub(super) fn parse(name: &str, source: &str) -> Result<Vec<Declaration>, Diagnostic> {
-    let mut parser = Parser {
+fn parser<'a>(name: &'a str, source: &'a str) -> Parser<'a> {
+    Parser {
         name,
         source,
         offset: 0,
@@ -74,10 +75,19 @@ pub(super) fn parse(name: &str, source: &str) -> Result<Vec<Declaration>, Diagno
             .chain(source.match_indices('\n').map(|(index, _)| index + 1))
             .collect(),
         next: Token::End,
-    };
+        statements: None,
+    }
+}
+
+pub(super) fn parse(name: &str, source: &str) -> Result<Vec<Declaration>, Diagnostic> {
+    declarations(&mut parser(name, source))
+}
+
+fn declarations(parser: &mut Parser<'_>) -> Result<Vec<Declaration>, Diagnostic> {
     parser.advance()?;
     let mut declarations = Vec::new();
     while parser.next != Token::End {
+        parser.statement();
         let (line, column) = parser.position();
         let word = parser.word()?;
         declarations.push(match word.as_str() {
@@ -94,11 +104,14 @@ pub(super) fn parse(name: &str, source: &str) -> Result<Vec<Declaration>, Diagno
                 let name = parser.word()?;
                 parser.symbol('{')?;
                 let mut properties = Properties::new();
-                while parser.keyword("prop")? {
+                while matches!(&parser.next, Token::Word(word) if word == "prop") {
+                    parser.statement();
+                    parser.advance()?;
                     let property = parser.word()?;
                     parser.property(&mut properties, property)?;
                 }
                 let (line, column) = parser.position();
+                parser.statement();
                 let kind = parser.word()?;
                 let root = parser.element(kind, line, column, 0)?;
                 parser.symbol('}')?;
@@ -109,6 +122,7 @@ pub(super) fn parse(name: &str, source: &str) -> Result<Vec<Declaration>, Diagno
                 parser.symbol('{')?;
                 let mut properties = Properties::new();
                 while !parser.optional('}')? {
+                    parser.statement();
                     let property = parser.word()?;
                     parser.property(&mut properties, property)?;
                 }
@@ -124,7 +138,80 @@ pub(super) fn parse(name: &str, source: &str) -> Result<Vec<Declaration>, Diagno
     Ok(declarations)
 }
 
+pub(super) fn format(name: &str, source: &str) -> Result<String, Diagnostic> {
+    let mut syntax = parser(name, source);
+    syntax.statements = Some(Vec::new());
+    declarations(&mut syntax)?;
+    let mut starts = syntax
+        .statements
+        .expect("recording statements")
+        .into_iter()
+        .peekable();
+    let mut lex = parser(name, source);
+    let mut end = 0;
+    let mut output = String::new();
+    let mut depth = 0;
+    let mut previous = "";
+    loop {
+        lex.advance()?;
+        let mut comment = false;
+        for (index, line) in source[end..lex.start].lines().map(str::trim).enumerate() {
+            if !line.starts_with("//") {
+                continue;
+            }
+            if index == 0 && !output.is_empty() {
+                output.push(' ');
+            } else {
+                new_line(&mut output, depth);
+            }
+            output.push_str(line);
+            comment = true;
+        }
+        if lex.next == Token::End {
+            break;
+        }
+        let token = &source[lex.start..lex.offset];
+        let statement = starts.next_if_eq(&lex.start).is_some();
+        if token == "}" {
+            depth -= 1;
+        }
+        if statement || comment || (token == "}" && previous != "{") {
+            new_line(&mut output, depth);
+        } else if !output.is_empty()
+            && !matches!(token, ":" | ";" | "." | "}")
+            && !matches!(previous, "$" | ".")
+        {
+            output.push(' ');
+        }
+        output.push_str(token);
+        if token == "{" {
+            depth += 1;
+        }
+        previous = token;
+        end = lex.offset;
+    }
+    if !output.is_empty() {
+        output.push('\n');
+    }
+    Ok(output)
+}
+
+fn new_line(output: &mut String, depth: usize) {
+    if !output.is_empty() {
+        output.push('\n');
+    }
+    for _ in 0..depth {
+        output.push_str("    ");
+    }
+}
+
 impl Parser<'_> {
+    fn statement(&mut self) {
+        if let Some(statements) = &mut self.statements {
+            statements.push(self.start);
+        }
+    }
+
     fn position(&self) -> (usize, usize) {
         let line = self.lines.partition_point(|offset| *offset <= self.start);
         let column = self.source[self.lines[line - 1]..self.start]
@@ -279,6 +366,7 @@ impl Parser<'_> {
         self.symbol('{')?;
         let mut children = Vec::new();
         while !self.optional('}')? {
+            self.statement();
             let (line, column) = self.position();
             let word = self.word()?;
             let node = match word.as_str() {

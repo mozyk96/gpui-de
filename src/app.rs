@@ -21,6 +21,11 @@ use gpui_kit::{
     WindowKind, WindowOptions, point, px, size,
 };
 
+#[cfg(feature = "component")]
+mod declarative;
+#[cfg(feature = "component")]
+pub use declarative::{UiApp, app};
+
 /// Which color appearance the application should start in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ColorMode {
@@ -255,6 +260,18 @@ pub fn try_run<V>(
 where
     V: Render + 'static,
 {
+    try_run_with(options, build, |_, _, _| Ok(()))
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn try_run_with<V>(
+    options: LaunchOptions,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+    setup: impl FnOnce(AnyWindowHandle, Entity<V>, &mut App) -> gpui_kit::Result<()> + 'static,
+) -> gpui_kit::Result<()>
+where
+    V: Render + 'static,
+{
     use std::{cell::RefCell, rc::Rc};
 
     if let Some(renderer) = &options.renderer {
@@ -271,8 +288,11 @@ where
     let error_slot = startup_error.clone();
     app.run(move |cx| {
         initialize(cx, options.color_mode);
-        let (window, _view) = match open_window(&options, cx, build) {
-            Ok(opened) => opened,
+        let window = match open_window(&options, cx, build).and_then(|(window, view)| {
+            setup(window, view, cx)?;
+            Ok(window)
+        }) {
+            Ok(window) => window,
             Err(error) => {
                 *error_slot.borrow_mut() = Some(error);
                 // The launch callback can run before the platform event loop.

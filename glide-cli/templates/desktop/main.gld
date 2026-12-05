@@ -1,0 +1,41 @@
+style card {
+    padding: 24
+    gap: 12
+    radius: 16
+    background: "#253151"
+    color: "#ffffff"
+}
+component Counter {
+    Column {
+        style: "card"
+        Text {
+            text: $count
+            font-size: 30
+        }
+        Button {
+            text: "Increment"
+            on-click: "increment"
+        }
+    }
+}
+Column {
+    full: true
+    padding: 24
+    gap: 16
+    Text {
+        text: "Glide Desktop"
+        font-size: 30
+    }
+    Text {
+        text: "Name"
+    }
+    Input {
+        text: "Name"
+        bind: "name"
+        placeholder: "Enter your name"
+    }
+    Text {
+        text: $name
+    }
+    Counter {}
+}

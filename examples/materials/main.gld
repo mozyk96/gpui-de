@@ -1,0 +1,60 @@
+import "components.gld"
+
+Column {
+    full: true
+    padding: 24
+    gap: 16
+    background: $theme.window
+    color: $theme.foreground
+    Panel {
+        style: "card"
+        SectionTitle { title: "Liquid Glass" }
+        Panel {
+            padding: 20
+            background: "#673db5"
+            gradient-end: "#198f92"
+            Glass {
+                glass: "frosted"
+                padding: 24
+                Text { text: "Frosted backdrop" }
+            }
+        }
+    }
+    if $scene-effects {
+        Panel {
+            style: "card"
+            SectionTitle { title: "Custom WGSL" }
+            Row {
+                gap: 12
+                Panel {
+                    grow: true
+                    height: 130
+                    padding: 12
+                    background: "#0b1224"
+                    gradient-end: "#254866"
+                    Text { text: "Original" }
+                }
+                Panel {
+                    effect: "aurora"
+                    effect-params: "0.68"
+                    grow: true
+                    height: 130
+                    padding: 12
+                    background: "#0b1224"
+                    gradient-end: "#254866"
+                    Text { text: "Aurora" }
+                }
+                Panel {
+                    effect: "aurora, focus"
+                    effect-params: "0.68, 0.95"
+                    grow: true
+                    height: 130
+                    padding: 12
+                    background: "#0b1224"
+                    gradient-end: "#254866"
+                    Text { text: "Aurora + focus" }
+                }
+            }
+        }
+    }
+}

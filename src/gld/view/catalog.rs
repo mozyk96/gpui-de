@@ -13,7 +13,12 @@ use crate::{
 use std::rc::Rc;
 
 impl View {
-    pub(super) fn render_catalog(&self, node: &Resolved, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn render_catalog(
+        &self,
+        node: &Resolved,
+        id: SharedString,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let properties = node.properties();
         let on_change = text(properties, "on-change").map(|name| {
             let name = name.to_owned();
@@ -34,7 +39,7 @@ impl View {
         match node.kind() {
             "Tabs" => {
                 let items = sequence(properties, "items").expect("validated tab items");
-                let mut tabs = TabBar::new("tabs").underline().children(
+                let mut tabs = TabBar::new(id).underline().children(
                     items
                         .iter()
                         .map(|item| Tab::new().label(display(item).expect("validated tab label"))),
@@ -54,7 +59,7 @@ impl View {
                     .map(|item| display(item).expect("validated menu label"))
                     .collect();
                 let on_change = on_change.map(Rc::new);
-                Button::new("menu")
+                Button::new(id)
                     .label(label(properties))
                     .dropdown_caret(true)
                     .disabled(flag(properties, "disabled"))

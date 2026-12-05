@@ -1,0 +1,27 @@
+[package]
+name = "glide-cli"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Project and development commands for the Glide Rust UI framework"
+repository = "https://github.com/mozyk96/gpui-de"
+license = "Apache-2.0"
+readme = "README.md"
+include = ["/src/**/*.rs", "/templates/**/*", "/README.md", "/LICENSE-APACHE", "/NOTICE"]
+
+[[bin]]
+name = "glide"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+glide-ui = { version = "1.0.0", path = "..", default-features = false }
+ignore = "0.4"
+tempfile = "3"
+toml_edit = "0.22"
+
+[dev-dependencies]
+glide-ui = { version = "1.0.0", path = "..", default-features = false, features = ["component"] }
+
+[lints.rust]
+unsafe_code = "deny"

@@ -3,8 +3,8 @@ name = "glide-ui"
 version = "1.0.0"
 edition = "2024"
 rust-version = "1.95"
-description = "A Rust UI framework built on GPUI Community Edition."
-repository = "https://github.com/mozyk96/glide"
+description = "Native Rust UI with declarative .gld files, reactive state, and GPU scene effects"
+repository = "https://github.com/mozyk96/gpui-de"
 documentation = "https://docs.rs/glide-ui"
 readme = "README.md"
 license = "Apache-2.0"
@@ -32,6 +32,10 @@ include = [
     "/LICENSE-APACHE",
     "/NOTICE",
 ]
+
+[workspace]
+members = ["glide-cli"]
+default-members = ["."]
 
 [features]
 default = ["component", "assets"]
@@ -124,7 +128,7 @@ name = "minimal"
 required-features = ["component"]
 
 [[example]]
-name = "glide_gallery"
+name = "materials"
 required-features = ["component"]
 
 [[example]]
@@ -151,3 +155,5 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [lints.rust]
 unsafe_code = "deny"
+# Recognize the upstream-only feature names in our vendored sources.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("nightly_coverage", "custom-gpu", "wgpu-surfaces"))'] }
