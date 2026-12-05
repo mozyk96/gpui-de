@@ -56,6 +56,7 @@ mod native;
 #[cfg(feature = "component")]
 pub mod panel;
 pub mod prelude;
+pub mod renderer;
 pub mod shaders;
 #[cfg(feature = "component")]
 pub mod theme;
@@ -66,8 +67,9 @@ pub mod workspace;
 
 pub use app::{ColorMode, LaunchOptions, initialize, open_window, open_window_with};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub use app::{application, run, run_simple};
+pub use app::{application, run, run_simple, try_run};
 pub use effects::{Glass, GlassTint};
+pub use renderer::{Backend, Gpu, RendererConfig, RendererInfo};
 
 #[cfg(feature = "component")]
 pub use panel::ContentPanel;

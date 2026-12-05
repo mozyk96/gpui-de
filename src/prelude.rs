@@ -2,7 +2,8 @@
 #[cfg(feature = "component")]
 pub use crate::{ActiveTheme, ContentPanel, Theme, ThemeMode, Workspace, tabs};
 pub use crate::{
-    ColorMode, Glass, GlassTint, LaunchOptions, initialize, open_window, open_window_with,
+    Backend, ColorMode, Glass, GlassTint, Gpu, LaunchOptions, RendererConfig, RendererInfo,
+    initialize, open_window, open_window_with,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use crate::{application, run, run_simple};

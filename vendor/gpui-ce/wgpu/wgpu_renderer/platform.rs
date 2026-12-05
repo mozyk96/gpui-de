@@ -34,13 +34,14 @@ impl WgpuRenderer {
     where
         W: HasWindowHandle + HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
     {
+        let order = NativeBackend::selected_order();
         Self::new_with_backend_order(
             gpu_context,
             window,
             config,
             compositor_gpu,
             extra_requirements,
-            NativeBackend::PREFERENCE,
+            &order,
         )
     }
 

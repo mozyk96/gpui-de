@@ -216,7 +216,7 @@ mod linux {
                         .bg(rgb(0x39a66c)),
                 );
             let optics = {
-                let lens = self.lens.clone();
+                let lens = self.lens;
                 let probe = self.probe.clone();
                 optics
                     .child(
@@ -232,6 +232,7 @@ mod linux {
                                         refraction: 18.,
                                         highlight: 0.,
                                         tint: [0.; 4],
+                                        ..Default::default()
                                     },
                                 )
                                 .expect("valid live optics");

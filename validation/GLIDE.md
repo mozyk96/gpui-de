@@ -27,6 +27,36 @@ tree took 794 µs before the resolver stopped cloning the Rust list and
 646 µs afterwards in the same workload. This is a local measurement of
 parsing and evaluation, excluding GPU drawing and display latency.
 
+## Renderer, materials, and effects
+
+- On Linux/KDE Wayland, the Gallery created a Vulkan window on AMD Radeon
+  (RADV RENOIR, device `0x1638`) and an OpenGL window on the display's
+  integrated Radeon adapter. An explicit Vulkan request for the NVIDIA
+  GTX 1650 (`0x1f9d`) also opened the Gallery. The headless probe's EGL adapter
+  list differed from the live Wayland display, so the Gallery's OpenGL
+  control uses the display adapter. Requesting a nonexistent Vulkan adapter
+  exited with an error that listed the available adapters.
+- Visually checked the layered Liquid Glass demo and the original/two-pass
+  shader comparison at 1× scale. Narrowing the Gallery below 620 logical
+  pixels switched it to its compact layout. A malformed shader edit produced a source
+  diagnostic, then an atomic replacement changed the visible effect without
+  restarting the Gallery.
+- Offscreen GPU tests exercise refraction, preservation of pixels outside
+  the lens, bind-group reuse, and a custom effect with a bound texture.
+  Device/format pipeline reuse and per-frame uniform slots keep steady-state
+  preparation separate from first-use compilation. Backdrop copies are
+  restricted to the clipped effect region plus its sampling reach; passes
+  still use a reusable full-size snapshot.
+- A local `cargo bench --bench gld` run measured 1.93 µs for parsing a small
+  document and 659.75 µs for resolving 1,000 keyed rows. These are CPU
+  parse/resolve results; the Gallery's FPS is an estimate of UI rendering
+  cadence and does not measure GPU execution, VRAM, or display latency.
+- Explicit DirectX 12, Metal, and WebGPU requests are unsupported by
+  Glide's configurable renderer. The Windows GNU Gallery was type-checked
+  with `GPUI_RENDER_ALLOW_MISSING_DXBC=1`; Windows and FreeBSD runtimes were
+  not exercised. Live fractional DPI, dedicated GPU and memory benchmarks,
+  and comparison with Apple's material remain open.
+
 ## Remaining release work
 
 - Exercise the Windows native build and GUI, Android touch and lifecycle on

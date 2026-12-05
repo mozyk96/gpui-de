@@ -54,6 +54,10 @@ pub struct LaunchOptions {
     /// Other platforms currently ignore this option. Backdrop filters on
     /// [`crate::Glass`] sample content inside the window, not the desktop.
     pub transparent_window: bool,
+    /// Backend and adapter request applied before the GPU context starts.
+    pub renderer: Option<crate::renderer::RendererConfig>,
+    /// Arguments used by [`App::restart`]. Empty by default.
+    pub restart_arguments: Vec<std::ffi::OsString>,
 }
 
 impl Default for LaunchOptions {
@@ -65,6 +69,8 @@ impl Default for LaunchOptions {
             color_mode: ColorMode::System,
             app_id: None,
             transparent_window: false,
+            renderer: None,
+            restart_arguments: Vec::new(),
         }
     }
 }
@@ -121,6 +127,24 @@ impl LaunchOptions {
     /// Request a transparent window background.
     pub fn transparent(mut self, transparent: bool) -> Self {
         self.transparent_window = transparent;
+        self
+    }
+
+    /// Select the graphics backend and GPU.
+    ///
+    /// This is applied before the first GPU context is created. An explicit
+    /// unsupported backend fails startup instead of selecting another API.
+    pub fn renderer(mut self, renderer: crate::renderer::RendererConfig) -> Self {
+        self.renderer = Some(renderer);
+        self
+    }
+
+    /// Preserve arguments across [`App::restart`].
+    pub fn restart_arguments(
+        mut self,
+        arguments: impl IntoIterator<Item = impl Into<std::ffi::OsString>>,
+    ) -> Self {
+        self.restart_arguments = arguments.into_iter().map(Into::into).collect();
         self
     }
 
@@ -219,11 +243,44 @@ pub fn run<V>(
 ) where
     V: Render + 'static,
 {
-    application().run(move |cx| {
-        initialize(cx, options.color_mode);
+    try_run(options, build).expect("failed to launch application");
+}
 
-        let (window, _view) =
-            open_window(&options, cx, build).expect("failed to open the main window");
+/// Run the single-window application and return a renderer or window startup error.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn try_run<V>(
+    options: LaunchOptions,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+) -> gpui_kit::Result<()>
+where
+    V: Render + 'static,
+{
+    use std::{cell::RefCell, rc::Rc};
+
+    if let Some(renderer) = &options.renderer {
+        crate::renderer::select(renderer.clone())?;
+    }
+    let app = application();
+    let restart_arguments = options.restart_arguments.clone();
+    let app = if restart_arguments.is_empty() {
+        app
+    } else {
+        app.with_restart_arguments(restart_arguments)
+    };
+    let startup_error = Rc::new(RefCell::new(None));
+    let error_slot = startup_error.clone();
+    app.run(move |cx| {
+        initialize(cx, options.color_mode);
+        let (window, _view) = match open_window(&options, cx, build) {
+            Ok(opened) => opened,
+            Err(error) => {
+                *error_slot.borrow_mut() = Some(error);
+                // The launch callback can run before the platform event loop.
+                // Request shutdown from its first scheduled task.
+                cx.spawn(async |cx| cx.update(|app| app.quit())).detach();
+                return;
+            }
+        };
 
         activate(window, cx);
         cx.on_window_closed(|cx, _| {
@@ -233,6 +290,7 @@ pub fn run<V>(
         })
         .detach();
     });
+    startup_error.take().map_or(Ok(()), Err)
 }
 
 /// Open a window using Glide's launch settings.

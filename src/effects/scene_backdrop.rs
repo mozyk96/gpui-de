@@ -1,4 +1,4 @@
-use super::liquid_glass::{LiquidGlassStyle, SHADER, UNIFORM_SIZE, lens_sampler};
+use super::liquid_glass::{LensParameters, LiquidGlassStyle, SHADER, UNIFORM_SIZE, lens_sampler};
 use crate::shaders::preview::{FULLSCREEN_VERTEX, wgpu};
 use gpui_kit::{
     Bounds, DevicePixels, PaintSurface, Pixels, Result, ScaledPixels, SurfaceSource, Window, size,
@@ -6,7 +6,7 @@ use gpui_kit::{
 use std::{
     error::Error,
     fmt,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 /// Extra device pixels copied around a backdrop pass that does not declare
@@ -200,13 +200,14 @@ pub(crate) fn paint_scene_backdrop_with_queue(
 ///     .h(px(96.))
 /// }
 /// ```
-#[derive(Clone, Default)]
-pub struct SceneLiquidGlass(Arc<Mutex<Option<Pipeline>>>);
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SceneLiquidGlass;
 
 impl SceneLiquidGlass {
-    /// Create a lens without allocating GPU resources.
+    /// Create a lens handle. Pipelines are cached per device and render target
+    /// format, so constructing a handle every frame is cheap.
     pub fn new() -> Self {
-        Self::default()
+        Self
     }
 
     /// Paint this lens into the current layer and respect GPUI's content mask.
@@ -221,11 +222,10 @@ impl SceneLiquidGlass {
         style: LiquidGlassStyle,
     ) -> Result<()> {
         style.validate()?;
-        let shared = Arc::clone(&self.0);
         paint_scene_backdrop_with_queue(
             window,
             bounds,
-            lens_backdrop_padding(style),
+            style.backdrop_padding(),
             move |device, queue, frame, encoder, backdrop, target, surface| {
                 let texture = target.texture();
                 let bounds = surface.bounds;
@@ -241,14 +241,6 @@ impl SceneLiquidGlass {
                 }
 
                 let format = texture.format();
-                let mut cached = shared.lock().expect("scene lens pipeline lock poisoned");
-                if !cached
-                    .as_ref()
-                    .is_some_and(|item| &item.device == device && item.format == format)
-                {
-                    *cached = Some(Pipeline::new(device, format));
-                }
-                let state = cached.as_mut().expect("scene lens pipeline prepared");
                 let parameters = style.parameters(
                     [
                         bounds.origin.x.0,
@@ -259,37 +251,62 @@ impl SceneLiquidGlass {
                     [texture.width() as f32, texture.height() as f32],
                     !format.is_srgb(),
                 );
-                let slot = state.bind_backdrop(queue, frame, backdrop, parameters);
-                let group = &state.bindings[slot].group;
-                let mut render = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("Glide scene liquid glass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: target,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Load,
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    ..Default::default()
+                with_pipeline(device, format, |state| {
+                    let slot = state.bind_backdrop(queue, frame, backdrop, parameters);
+                    let group = &state.bindings[slot].group;
+                    let mut render = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("Glide scene liquid glass"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: target,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Load,
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        ..Default::default()
+                    });
+                    render.set_pipeline(&state.pipeline);
+                    render.set_bind_group(0, group, &[]);
+                    render.set_scissor_rect(left, top, right - left, bottom - top);
+                    render.draw(0..3, 0..1);
                 });
-                render.set_pipeline(&state.pipeline);
-                render.set_bind_group(0, group, &[]);
-                render.set_scissor_rect(left, top, right - left, bottom - top);
-                render.draw(0..3, 0..1);
             },
         )?;
         Ok(())
     }
 }
 
-fn lens_backdrop_padding(style: LiquidGlassStyle) -> u32 {
-    let reach = style.blur.abs() + style.refraction.abs();
-    if !reach.is_finite() {
-        return DEFAULT_BACKDROP_PADDING;
-    }
-    (reach.ceil() as u32).saturating_add(4)
+/// Pipelines are shared by every lens in the process. Keying by device and
+/// format keeps several windows and preview renderers independent while
+/// avoiding a fresh pipeline for each rebuilt element.
+fn with_pipeline<T>(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    f: impl FnOnce(&mut Pipeline) -> T,
+) -> T {
+    static PIPELINES: OnceLock<Mutex<Vec<Pipeline>>> = OnceLock::new();
+    let mut pipelines = PIPELINES
+        .get_or_init(|| Mutex::new(Vec::new()))
+        .lock()
+        .expect("scene lens pipeline lock poisoned");
+    let index = match pipelines
+        .iter()
+        .position(|item| &item.device == device && item.format == format)
+    {
+        Some(index) => index,
+        None => {
+            // A lost device leaves its pipeline behind. Reclaim old entries
+            // instead of growing without bound across recoveries.
+            if pipelines.len() >= 4 {
+                pipelines.clear();
+            }
+            pipelines.push(Pipeline::new(device, format));
+            pipelines.len() - 1
+        }
+    };
+    f(&mut pipelines[index])
 }
 
 struct Pipeline {
@@ -306,7 +323,7 @@ struct Pipeline {
 
 struct LensBinding {
     backdrop: wgpu::TextureView,
-    parameters: [[u8; 4]; 16],
+    parameters: LensParameters,
     uniform: wgpu::Buffer,
     group: wgpu::BindGroup,
 }
@@ -359,7 +376,7 @@ impl Pipeline {
         queue: &wgpu::Queue,
         frame: u64,
         backdrop: &wgpu::TextureView,
-        parameters: [[u8; 4]; 16],
+        parameters: LensParameters,
     ) -> usize {
         if self.frame != frame {
             self.frame = frame;

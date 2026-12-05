@@ -5,10 +5,14 @@
 //! [`Styled::backdrop_blur`] for the pixels already painted behind it.
 use gpui_kit::{Div, Hsla, Pixels, Styled, div, hsla, px};
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+mod effect;
 #[cfg(not(target_family = "wasm"))]
 mod liquid_glass;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod scene_backdrop;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub use effect::{EFFECT_PRELUDE, EffectInput, SceneEffect, SceneEffectError};
 #[cfg(not(target_family = "wasm"))]
 pub use liquid_glass::{LiquidGlass, LiquidGlassStyle};
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -81,6 +85,10 @@ impl Glass {
         self
     }
     /// Build an ordinary GPUI `Div` so callers can add layout and children.
+    ///
+    /// This uses GPUI's backdrop filter, which works on every backend but
+    /// cannot bend the backdrop. Use [`Self::build_liquid`] for the full
+    /// refractive material on Linux and FreeBSD.
     pub fn build(self) -> Div {
         let (tint, border) = match self.tint {
             GlassTint::Dark => (hsla(0.62, 0.18, 0.12, 0.72), hsla(0., 0., 1., 0.18)),
@@ -98,6 +106,58 @@ impl Glass {
         } else {
             surface
         }
+    }
+
+    /// Build a refractive Liquid Glass surface.
+    ///
+    /// On Linux and FreeBSD the returned `Div` paints the scene lens, so the
+    /// panel bends, blurs, and lights the content behind it. Other platforms
+    /// transparently use [`Self::build`]; check [`crate::renderer`] docs for
+    /// which backends expose the scene pass.
+    ///
+    /// Add children normally. The lens is an absolutely positioned background
+    /// layer, so it covers the element without affecting layout.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    pub fn build_liquid(self) -> Div {
+        use crate::effects::{LiquidGlassStyle, SceneLiquidGlass};
+        use gpui_kit::{ParentElement, canvas, hsla_to_rgba};
+
+        let [red, green, blue, alpha] = {
+            let color = hsla_to_rgba(match self.tint {
+                GlassTint::Dark => hsla(0.62, 0.18, 0.12, 0.45),
+                GlassTint::Light => hsla(0., 0., 1., 0.4),
+                GlassTint::Custom(tint) => tint,
+            });
+            [
+                color.color.red,
+                color.color.green,
+                color.color.blue,
+                color.alpha,
+            ]
+        };
+        let style = LiquidGlassStyle::default()
+            .radius(f32::from(self.radius))
+            .blur(f32::from(self.blur))
+            .tint([red, green, blue, alpha]);
+        let lens = SceneLiquidGlass::new();
+        div().relative().rounded(self.radius).shadow_lg().child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let _ = lens.paint(window, bounds, style.scaled(window.scale_factor()));
+                },
+            )
+            .absolute()
+            .left(px(0.))
+            .top(px(0.))
+            .size_full(),
+        )
+    }
+
+    /// Portable fallback when the scene renderer is unavailable.
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+    pub fn build_liquid(self) -> Div {
+        self.build()
     }
 }
 

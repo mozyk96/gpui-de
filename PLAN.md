@@ -1,5 +1,38 @@
 # Glide 1.0.0 migration
 
+## Active: rendering, materials, effects
+
+- [x] Add a one-line renderer configuration API for Auto, Vulkan, OpenGL/GLES,
+      DirectX 12, Metal, and WebGPU with explicit unsupported-platform errors.
+- [x] Select a GPU by performance preference, device name, or adapter ID and
+      expose the active renderer and adapter through a public `RendererInfo`.
+- [x] Rework the Liquid Glass shader: backdrop blur, refraction, dispersion,
+      thickness, edge lighting, specular highlights, saturation, adaptive tint,
+      grain, and animated light.
+- [x] Add Liquid Glass presets and expose material properties on ordinary
+      `.gld` containers, buttons/menus (via wrapping), panels, and components.
+- [x] Add a reusable custom WGSL effect API with time, pointer, geometry,
+      resolution, and user parameters; compose multiple effects per element.
+- [x] Add `.gld` `Glass`, `effect`, and `effect-params` support with Hot
+      Reload and clear diagnostics.
+- [x] Optimise backdrop caching, per-frame allocations, and resource lifetimes.
+- [x] Extend the Gallery with renderer/GPU selection, restart safety, FPS and
+      backend metrics, live glass controls, dynamic backgrounds, and shader
+      comparisons with `.gld` and Rust snippets.
+- [x] Run Linux regression and GPU tests, inspect the Gallery and Hot Reload
+      on Wayland, and update the English, Ukrainian, and Russian books.
+- [ ] Verify live fractional DPI, FreeBSD, and dedicated GPU/frame-time and
+      memory benchmarks. Compare the material with Apple Liquid Glass.
+
+Renderer, material, and effect work is implemented. Vulkan and OpenGL requests
+are honoured by the vendored WGPU backend on Linux and FreeBSD; DirectX 12,
+Metal, and WebGPU return an explicit unsupported-platform error instead of a
+silent substitution. Scene glass and custom effects are available on Linux and
+FreeBSD; other targets keep the portable backdrop-filter glass. Verification
+details are recorded in [`validation/GLIDE.md`](validation/GLIDE.md).
+
+## Migration baseline
+
 - [x] Identify the original checkout, release baseline, remote, and proposed crate name.
 - [x] Rename the crate and project-owned entry points; preserve attribution and the native API.
 - [x] Add `.gld` parsing, diagnostics, Rust state and actions, components, imports, styles, and responsive rendering.

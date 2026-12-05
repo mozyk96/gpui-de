@@ -6,7 +6,9 @@ use anyhow::ensure;
 use gpui_kit::{Bounds, DevicePixels, Result};
 
 pub(super) const SHADER: &str = include_str!("liquid_glass.wgsl");
-pub(super) const UNIFORM_SIZE: u64 = 64;
+/// Seven `vec4<f32>` fields, in the order declared by `Lens` in the shader.
+pub(super) const UNIFORM_SIZE: u64 = 7 * 16;
+pub(super) type LensParameters = [[u8; 4]; 28];
 
 pub(super) fn lens_sampler(device: &wgpu::Device) -> wgpu::Sampler {
     device.create_sampler(&wgpu::SamplerDescriptor {
@@ -17,12 +19,16 @@ pub(super) fn lens_sampler(device: &wgpu::Device) -> wgpu::Sampler {
     })
 }
 
-/// Optical settings for [`LiquidGlass`].
-#[derive(Clone, Copy, Debug)]
+/// Optical settings for [`LiquidGlass`] and [`super::SceneLiquidGlass`].
+///
+/// The defaults describe a thin, frosted pane of glass. Lengths are in device
+/// pixels. Every field is intentionally public so a material can be tuned at
+/// runtime, animated per frame, or shared between widgets.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LiquidGlassStyle {
     /// Corner radius in device pixels.
     pub radius: f32,
-    /// Approximate blur radius in device pixels, or zero to skip blur.
+    /// Approximate backdrop blur radius in device pixels, or zero to skip blur.
     pub blur: f32,
     /// Refraction displacement at the rim in device pixels. Negative values
     /// reverse the direction of the displacement.
@@ -31,6 +37,34 @@ pub struct LiquidGlassStyle {
     pub highlight: f32,
     /// Linear RGBA tint. Alpha controls how much tint is mixed into the glass.
     pub tint: [f32; 4],
+    /// Apparent thickness of the pane, from `0` to `2`. Thicker glass bends
+    /// more of the backdrop and darkens its side wall.
+    pub thickness: f32,
+    /// Width of the curved rim in device pixels. Controls how much of the
+    /// surface reads as an edge rather than a flat pane.
+    pub edge_width: f32,
+    /// Split between the red and blue channels at the rim, from `0` to `1`.
+    /// Small values read as polished glass; larger values as a prism.
+    pub dispersion: f32,
+    /// Backdrop saturation multiplier. `1.0` preserves the colors behind the
+    /// glass and values below `1.0` frost them toward luminance.
+    pub saturation: f32,
+    /// Intensity of the tight specular glint, typically `0.0` to `1.5`.
+    pub specular: f32,
+    /// Strength of the shaded side of the rim, from `0` to `1`.
+    pub inner_shadow: f32,
+    /// Grain mixed into the tint, from `0` to `1`.
+    pub frost: f32,
+    /// Backdrop contrast multiplier. `1.0` preserves the backdrop.
+    pub contrast: f32,
+    /// Additive backdrop brightness, where `0.0` preserves the backdrop.
+    pub brightness: f32,
+    /// How strongly the tint adapts to the backdrop luminance, from `0` to
+    /// `1`. `0` keeps the authored tint at every position.
+    pub adaptive: f32,
+    /// Direction the key light arrives from, in scene space. The default comes
+    /// from the upper left. Animate this to make the highlight move.
+    pub light: [f32; 2],
 }
 
 impl Default for LiquidGlassStyle {
@@ -41,11 +75,190 @@ impl Default for LiquidGlassStyle {
             refraction: 8.,
             highlight: 0.25,
             tint: [0.82, 0.88, 1., 0.07],
+            thickness: 1.,
+            edge_width: 18.,
+            dispersion: 0.25,
+            saturation: 1.05,
+            specular: 0.6,
+            inner_shadow: 0.35,
+            frost: 0.,
+            contrast: 1.,
+            brightness: 0.,
+            adaptive: 0.,
+            light: [-0.6, -0.8],
         }
     }
 }
 
 impl LiquidGlassStyle {
+    /// A barely frosted, very transparent pane.
+    pub fn clear() -> Self {
+        Self {
+            blur: 1.,
+            refraction: 4.,
+            tint: [1., 1., 1., 0.03],
+            thickness: 0.5,
+            edge_width: 10.,
+            dispersion: 0.1,
+            specular: 0.5,
+            inner_shadow: 0.2,
+            ..Self::default()
+        }
+    }
+
+    /// A soft, heavily frosted panel for menus and settings surfaces.
+    pub fn frosted() -> Self {
+        Self {
+            blur: 14.,
+            refraction: 10.,
+            tint: [0.92, 0.95, 1., 0.16],
+            thickness: 1.3,
+            edge_width: 26.,
+            dispersion: 0.2,
+            saturation: 0.85,
+            specular: 0.45,
+            inner_shadow: 0.4,
+            frost: 0.35,
+            contrast: 0.95,
+            brightness: 0.01,
+            adaptive: 0.5,
+            ..Self::default()
+        }
+    }
+
+    /// A thick, strongly refractive lens for hero surfaces.
+    pub fn thick() -> Self {
+        Self {
+            blur: 6.,
+            refraction: 18.,
+            tint: [0.78, 0.86, 1., 0.1],
+            thickness: 1.9,
+            edge_width: 34.,
+            dispersion: 0.55,
+            saturation: 1.15,
+            highlight: 0.45,
+            specular: 0.9,
+            inner_shadow: 0.55,
+            adaptive: 0.25,
+            ..Self::default()
+        }
+    }
+
+    /// A dark, smoky pane for overlays on bright content.
+    pub fn smoked() -> Self {
+        Self {
+            blur: 18.,
+            refraction: 6.,
+            tint: [0.05, 0.06, 0.08, 0.42],
+            thickness: 1.1,
+            edge_width: 20.,
+            dispersion: 0.15,
+            saturation: 0.7,
+            specular: 0.35,
+            inner_shadow: 0.5,
+            contrast: 1.05,
+            adaptive: 0.35,
+            ..Self::default()
+        }
+    }
+
+    /// A thin pane that makes text and controls easy to read.
+    pub fn readable() -> Self {
+        Self {
+            blur: 20.,
+            refraction: 4.,
+            tint: [1., 1., 1., 0.55],
+            thickness: 0.8,
+            edge_width: 14.,
+            dispersion: 0.08,
+            saturation: 0.9,
+            specular: 0.25,
+            inner_shadow: 0.25,
+            frost: 0.1,
+            contrast: 0.95,
+            adaptive: 0.6,
+            ..Self::default()
+        }
+    }
+
+    /// Set the corner radius in device pixels.
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.radius = radius;
+        self
+    }
+
+    /// Set the backdrop blur radius in device pixels.
+    pub fn blur(mut self, blur: f32) -> Self {
+        self.blur = blur;
+        self
+    }
+
+    /// Set the rim refraction in device pixels.
+    pub fn refraction(mut self, refraction: f32) -> Self {
+        self.refraction = refraction;
+        self
+    }
+
+    /// Set the tint and its opacity.
+    pub fn tint(mut self, tint: [f32; 4]) -> Self {
+        self.tint = tint;
+        self
+    }
+
+    /// Set the apparent pane thickness.
+    pub fn thickness(mut self, thickness: f32) -> Self {
+        self.thickness = thickness;
+        self
+    }
+
+    /// Set the curved rim width in device pixels.
+    pub fn edge_width(mut self, edge_width: f32) -> Self {
+        self.edge_width = edge_width;
+        self
+    }
+
+    /// Set the strength of rim dispersion.
+    pub fn dispersion(mut self, dispersion: f32) -> Self {
+        self.dispersion = dispersion;
+        self
+    }
+
+    /// Set the backdrop saturation multiplier.
+    pub fn saturation(mut self, saturation: f32) -> Self {
+        self.saturation = saturation;
+        self
+    }
+
+    /// Set the specular glint intensity.
+    pub fn specular(mut self, specular: f32) -> Self {
+        self.specular = specular;
+        self
+    }
+
+    /// Set how strongly the tint adapts to the backdrop.
+    pub fn adaptive(mut self, adaptive: f32) -> Self {
+        self.adaptive = adaptive;
+        self
+    }
+
+    /// Set the light direction. It is normalized by the shader.
+    pub fn light(mut self, light: [f32; 2]) -> Self {
+        self.light = light;
+        self
+    }
+
+    /// Convert logical-pixel lengths to device pixels.
+    ///
+    /// Apply this with [`gpui::Window::scale_factor`] so a lens keeps the same
+    /// visual size on HiDPI displays.
+    pub fn scaled(mut self, factor: f32) -> Self {
+        self.radius *= factor;
+        self.blur *= factor;
+        self.refraction *= factor;
+        self.edge_width *= factor;
+        self
+    }
+
     pub(super) fn validate(self) -> Result<()> {
         ensure!(
             self.radius.is_finite()
@@ -54,10 +267,34 @@ impl LiquidGlassStyle {
                 && self.blur >= 0.
                 && self.refraction.is_finite()
                 && (0. ..=1.).contains(&self.highlight)
-                && self.tint.iter().all(|channel| (0. ..=1.).contains(channel)),
+                && self.tint.iter().all(|channel| (0. ..=1.).contains(channel))
+                && (0. ..=2.).contains(&self.thickness)
+                && self.edge_width.is_finite()
+                && self.edge_width > 0.
+                && (0. ..=1.).contains(&self.dispersion)
+                && self.saturation.is_finite()
+                && self.saturation >= 0.
+                && self.specular.is_finite()
+                && self.specular >= 0.
+                && (0. ..=1.).contains(&self.inner_shadow)
+                && (0. ..=1.).contains(&self.frost)
+                && self.contrast.is_finite()
+                && self.contrast >= 0.
+                && self.brightness.is_finite()
+                && (0. ..=1.).contains(&self.adaptive)
+                && self.light.iter().all(|channel| channel.is_finite()),
             "invalid liquid glass style"
         );
         Ok(())
+    }
+
+    /// How far outside its bounds the lens samples the backdrop.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    pub(super) fn backdrop_padding(self) -> u32 {
+        let reach = 2. * f64::from(self.blur)
+            + f64::from(self.refraction.abs()) * (0.55 + 0.45 * f64::from(self.thickness))
+            + 7. * f64::from(self.dispersion);
+        (reach.ceil() as u32).saturating_add(1)
     }
 
     pub(super) fn parameters(
@@ -65,26 +302,45 @@ impl LiquidGlassStyle {
         bounds: [f32; 4],
         target: [f32; 2],
         encode_tint: bool,
-    ) -> [[u8; 4]; 16] {
+    ) -> LensParameters {
         let [x, y, width, height] = bounds;
         let [target_width, target_height] = target;
         [
+            // bounds
             x,
             y,
             width,
             height,
+            // optics
             self.radius,
             self.blur,
             self.refraction,
             self.highlight,
+            // tint
             self.tint[0],
             self.tint[1],
             self.tint[2],
             self.tint[3],
+            // target
             target_width,
             target_height,
             if encode_tint { 1. } else { 0. },
             0.,
+            // material
+            self.thickness,
+            self.edge_width,
+            self.dispersion,
+            self.saturation,
+            // light
+            self.light[0],
+            self.light[1],
+            self.specular,
+            self.inner_shadow,
+            // extras
+            self.frost,
+            self.contrast,
+            self.brightness,
+            self.adaptive,
         ]
         .map(f32::to_le_bytes)
     }
@@ -248,6 +504,36 @@ mod tests {
     }
 
     #[test]
+    fn presets_are_valid_and_distinct() {
+        let styles = [
+            LiquidGlassStyle::clear(),
+            LiquidGlassStyle::frosted(),
+            LiquidGlassStyle::thick(),
+            LiquidGlassStyle::smoked(),
+            LiquidGlassStyle::readable(),
+        ];
+        for style in styles {
+            style.validate().unwrap();
+        }
+        assert_ne!(
+            LiquidGlassStyle::clear().parameters([0.; 4], [1.; 2], false),
+            LiquidGlassStyle::thick().parameters([0.; 4], [1.; 2], false)
+        );
+    }
+
+    #[test]
+    fn parameters_cover_every_uniform_field() {
+        let style = LiquidGlassStyle::default();
+        let parameters = style.parameters([1., 2., 3., 4.], [5., 6.], true);
+        assert_eq!(parameters.as_flattened().len() as u64, UNIFORM_SIZE);
+        let value = |index: usize| f32::from_le_bytes(parameters[index]);
+        assert_eq!(&[value(0), value(1), value(2), value(3)], &[1., 2., 3., 4.]);
+        assert_eq!(value(14), 1.);
+        assert_eq!(value(16), style.thickness);
+        assert_eq!(value(27), style.adaptive);
+    }
+
+    #[test]
     #[ignore = "requires a native GPU adapter; run explicitly without a window"]
     fn lens_refracts_the_backdrop_and_preserves_pixels_outside() {
         pollster::block_on(async {
@@ -271,9 +557,15 @@ mod tests {
             let style = LiquidGlassStyle {
                 radius: 0.,
                 blur: 0.,
-                refraction: 7.,
+                refraction: 12.,
                 highlight: 0.,
                 tint: [0.; 4],
+                thickness: 0.,
+                edge_width: 4.,
+                dispersion: 0.,
+                specular: 0.,
+                inner_shadow: 0.,
+                ..LiquidGlassStyle::default()
             };
             glass
                 .draw(&renderer, &backdrop, &output, bounds, style)

@@ -422,8 +422,10 @@ impl<'a> FrameEncoder<'a> {
     }
 
     fn encode_commands(&mut self) -> DrawResult {
-        let frame = self.renderer.frame_index.get();
-        self.renderer.frame_index.set(frame.wrapping_add(1));
+        use std::sync::atomic::{AtomicU64, Ordering};
+        // Backdrop uniform pools are shared by windows on the same device.
+        static FRAME_ID: AtomicU64 = AtomicU64::new(0);
+        let frame = FRAME_ID.fetch_add(1, Ordering::Relaxed);
         let mut pass = begin_scene_render_pass(
             self.renderer,
             &mut self.encoder,

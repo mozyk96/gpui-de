@@ -83,11 +83,41 @@ impl NativeBackend {
         }
     }
 
+    /// Resolve a Glide backend request to the single API to initialize.
+    ///
+    /// `Auto` keeps the platform preference order. An explicit backend yields
+    /// exactly one attempt, so a failure cannot silently select another API.
+    pub(crate) fn selected_order() -> SmallVec<[Self; 3]> {
+        let config = crate::renderer::request();
+        let mut order = SmallVec::new();
+        if config.backend == crate::renderer::Backend::Auto {
+            order.extend(Self::PREFERENCE.iter().copied());
+        } else if let Some(backend) = Self::from_public(config.backend) {
+            order.push(backend);
+        }
+        order
+    }
+
+    fn from_public(backend: crate::renderer::Backend) -> Option<Self> {
+        match backend {
+            #[cfg(not(target_vendor = "apple"))]
+            crate::renderer::Backend::Vulkan => Some(Self::Vulkan),
+            #[cfg(not(target_vendor = "apple"))]
+            crate::renderer::Backend::OpenGl => Some(Self::Gl),
+            #[cfg(target_os = "windows")]
+            crate::renderer::Backend::DirectX12 => Some(Self::Dx12),
+            #[cfg(target_vendor = "apple")]
+            crate::renderer::Backend::Metal => Some(Self::Metal),
+            _ => None,
+        }
+    }
+
     pub(crate) fn try_in_preference_order<T>(
         operation: &'static str,
         attempt: impl FnMut(Self) -> anyhow::Result<T>,
     ) -> anyhow::Result<T> {
-        Self::try_in_order(operation, Self::PREFERENCE, attempt)
+        let order = Self::selected_order();
+        Self::try_in_order(operation, &order, attempt)
     }
 
     pub(crate) fn try_in_order<T>(
@@ -646,6 +676,7 @@ impl WgpuContext {
     ) -> anyhow::Result<Self> {
         let errors = DeviceErrorState::install(&device.device);
         let info = adapter.get_info();
+        crate::renderer::lock_selection();
         log::info!("Selected GPU adapter: {:?} ({:?})", info.name, info.backend);
         #[cfg(target_family = "wasm")]
         let backend = match info.backend {
@@ -772,6 +803,41 @@ impl WgpuContext {
             log::info!("ZED_DEVICE_ID filter: {:#06x}", device_id);
         }
 
+        let selection = crate::renderer::request();
+        let available = adapters
+            .iter()
+            .map(|adapter| {
+                let info = adapter.get_info();
+                format!(
+                    "{} ({:?}, device={:#06x})",
+                    info.name, info.backend, info.device
+                )
+            })
+            .collect::<Vec<_>>();
+        if !matches!(
+            selection.gpu,
+            crate::renderer::Gpu::Auto
+                | crate::renderer::Gpu::HighPerformance
+                | crate::renderer::Gpu::LowPower
+        ) {
+            adapters.retain(|adapter| {
+                let info = adapter.get_info();
+                selection.gpu.matches(&info.name, info.device)
+            });
+            if adapters.is_empty() {
+                anyhow::bail!(
+                    "the requested GPU ({:?}) was not found; available adapters: {}",
+                    selection.gpu,
+                    available.join(", ")
+                );
+            }
+            log::info!(
+                "GPU selection {:?} matched {} adapter(s)",
+                selection.gpu,
+                adapters.len()
+            );
+        }
+
         // Sort adapters into a single priority order. Tiers (from highest to lowest):
         //
         // 1. ZED_DEVICE_ID match — explicit user override
@@ -802,26 +868,43 @@ impl WgpuContext {
                 _ => 1,
             };
 
+            let preference = selection.gpu.preference();
             #[cfg(target_vendor = "apple")]
-            let type_priority: u8 = match info.device_type {
+            let type_priority: u8 = match (preference, info.device_type) {
+                (_, wgpu::DeviceType::Cpu) => 4,
+                (
+                    crate::renderer::GpuPreference::HighPerformance,
+                    wgpu::DeviceType::DiscreteGpu,
+                ) => 0,
+                (
+                    crate::renderer::GpuPreference::HighPerformance,
+                    wgpu::DeviceType::IntegratedGpu,
+                ) => 1,
+                (crate::renderer::GpuPreference::LowPower, wgpu::DeviceType::IntegratedGpu) => 0,
+                (crate::renderer::GpuPreference::LowPower, wgpu::DeviceType::DiscreteGpu) => 1,
                 // Preserves the native renderer's low-power preference on Intel Macs.
-                wgpu::DeviceType::IntegratedGpu => 0,
-                wgpu::DeviceType::DiscreteGpu => 1,
-                wgpu::DeviceType::Other => 2,
-                wgpu::DeviceType::VirtualGpu => 3,
-                wgpu::DeviceType::Cpu => 4,
+                (_, wgpu::DeviceType::IntegratedGpu) => 0,
+                (_, wgpu::DeviceType::DiscreteGpu) => 1,
+                (_, wgpu::DeviceType::Other) => 2,
+                (_, wgpu::DeviceType::VirtualGpu) => 3,
             };
             #[cfg(not(target_vendor = "apple"))]
-            let type_priority: u8 = if info.device_type == wgpu::DeviceType::Cpu {
-                4
-            } else {
-                match info.device_type {
-                    wgpu::DeviceType::DiscreteGpu => 0,
-                    wgpu::DeviceType::IntegratedGpu => 1,
-                    wgpu::DeviceType::Other => 2,
-                    wgpu::DeviceType::VirtualGpu => 3,
-                    wgpu::DeviceType::Cpu => 4,
-                }
+            let type_priority: u8 = match (preference, info.device_type) {
+                (_, wgpu::DeviceType::Cpu) => 4,
+                (
+                    crate::renderer::GpuPreference::HighPerformance,
+                    wgpu::DeviceType::DiscreteGpu,
+                ) => 0,
+                (
+                    crate::renderer::GpuPreference::HighPerformance,
+                    wgpu::DeviceType::IntegratedGpu,
+                ) => 1,
+                (crate::renderer::GpuPreference::LowPower, wgpu::DeviceType::IntegratedGpu) => 0,
+                (crate::renderer::GpuPreference::LowPower, wgpu::DeviceType::DiscreteGpu) => 1,
+                (_, wgpu::DeviceType::DiscreteGpu) => 0,
+                (_, wgpu::DeviceType::IntegratedGpu) => 1,
+                (_, wgpu::DeviceType::Other) => 2,
+                (_, wgpu::DeviceType::VirtualGpu) => 3,
             };
 
             let backend_priority: u8 = match info.backend {

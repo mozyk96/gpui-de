@@ -113,7 +113,8 @@ Use `application`, `initialize`, and `open_window_with` for custom startup and m
 | `Table` | `text` names the table for assistive technology; `columns` is a list of headings; `rows` is a list of lists with one text, number, or boolean per column |
 | `Separator` | Horizontal rule |
 | `Spacer` | Use `width`, `height`, or `grow` |
-| `Glass` | `gap`, `blur`, `radius`, `background` tint; accepts children |
+| `Glass` | Liquid Glass material: `glass` preset (`clear`, `frosted`, `thick`, `smoked`, `readable`), `blur`, `radius`, `refraction`, `highlight`, `thickness`, `edge-width`, `dispersion`, `saturation`, `specular`, `inner-shadow`, `frost`, `contrast`, `brightness`, `adaptive`, `light-x`, `light-y`, and a `background` tint; accepts children |
+| Any container | `effect` names one or more registered WGSL effects and `effect-params` supplies up to eight comma-separated floats; children paint above the effect |
 
 All built-ins accept `padding`, `width`, `height`, `radius`, `full`, `grow`, `shadow`, `background`, and `color`. Lengths are logical pixels. Colors use `#RRGGBB` or `#RRGGBBAA`. For a two-stop gradient, set `background`, `gradient-end`, and optionally `gradient-angle` (degrees, default `90`) on a non-`Glass` element.
 
@@ -121,10 +122,37 @@ Use `fade-in-ms: 180` for an entry transition. Set it to `0` or bind it to a Rus
 
 Set `opacity` between `0` and `1`. With `spring-opacity: true`, changes to that property use the native theme's control spring. Containers accept `on-pinch` and send the platform's incremental scale change as a number. Provide a button for devices without pinch events, as the Gallery does for glass opacity.
 
-For dialogs, notifications, dock layouts, interactive data tables, and virtual lists, use the corresponding `widgets` modules in Rust. `effects::SceneLiquidGlass` uses the current scene layer on Linux and FreeBSD; `effects::LiquidGlass` takes an offscreen texture. `shaders` exposes WGSL validation and preview. Use `animation` for timelines, springs, and motion gestures. Canvas draws using the same GPUI window as the other elements.
+For dialogs, notifications, dock layouts, interactive data tables, and virtual lists, use the corresponding `widgets` modules in Rust. `effects::SceneLiquidGlass` samples and refracts the current scene on Linux and FreeBSD; `effects::LiquidGlass` runs the same material over an offscreen texture. `shaders` exposes WGSL validation and preview. Use `animation` for timelines, springs, and motion gestures. Canvas draws using the same GPUI window as the other elements.
+
+### Choosing a renderer
+
+`renderer::RendererConfig` selects the graphics backend and adapter before the first window opens. Pass it to `LaunchOptions::renderer` or call `renderer::select` during custom startup. The builders accept a backend (`vulkan`, `opengl`, `directx12`, `metal`, `webgpu`, or `auto`) and a `Gpu` preference (`HighPerformance`, `LowPower`, `Name`, `AdapterId`, or `Auto`). `renderer::available()` lists the backends and adapters this process can actually use, and `RendererInfo::for_window` reports the active backend, GPU name and kind, device and vendor IDs, and driver. An unsupported request fails with the requested values and the candidates that were found; Glide never substitutes a different API silently. On Linux and FreeBSD the vendored WGPU backend honours Vulkan and OpenGL requests; DirectX 12, Metal, and WebGPU report an explicit unsupported-platform error.
+
+### Liquid Glass and custom effects
+
+`LiquidGlassStyle` carries the full material: blur, refraction, thickness, edge width, dispersion, saturation, contrast, brightness, adaptive tint, frost, specular and inner-shadow rim lighting, an animated light direction, and a linear tint. Presets are available through `clear`, `frosted`, `thick`, `smoked`, and `readable`, and every field can be changed per frame. `Glass::build_liquid()` uses the scene lens; `Glass::build()` remains the portable backdrop-filter fallback. In `.gld`, set `glass: "frosted"` and override any numeric property.
+
+A custom effect is a WGSL module that samples the backdrop and writes over it. Declare the bindings from `effects::EFFECT_PRELUDE` (texture 0, sampler 1, and a uniform buffer 2 with resolution, time, bounds, pointer, and eight parameters), then append a fragment entry point:
+
+```wgsl
+@fragment fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+    let color = textureSample(backdrop, backdrop_sampler, uv);
+    return vec4<f32>(color.rgb * (1.0 + effect.params_a.x), color.a);
+}
+```
+
+Load it with `effects::SceneEffect::open`, or validate an inline string with `SceneEffect::new`. `with_entry` selects another fragment entry point and `with_padding` copies more of the surrounding scene for effects that sample beyond their bounds. Paint it with `SceneEffect::paint(window, bounds, input)`, where `input` supplies time, a pointer in logical pixels, and eight parameters. Painting several effects in order composes them because each pass samples the previous result. Pipelines are cached per device and target format.
+
+For shared WGSL code, use `SceneEffect::open_with_imports`. The paths are relative to the main file; the files are prepended in order. Use `with_resources` to bind extra textures, samplers or buffers in group 1 on the window's device. In `.gld`, register the effect with `View::effect("aurora", effect)`, then use `Panel { effect: "aurora"; effect-params: "0.45" }`. A comma-separated list runs each named effect with the same parameters in order.
+
+For Hot Reload, clone the active `SceneEffect`, call `reload()` when `file_watch::FileWatch` reports a change to the main file or an import, and call `prepare(window)` to check the candidate against the window's GPU before swapping it in with `View::set_effect`. Keep the original when either check fails. The Gallery watches `examples/gallery/aurora.wgsl`; use `GLIDE_GALLERY_SHADER` to watch a different file.
+
 
 ## 7. Cookbook, platform support, and migration
 
+- **Choose a GPU.** Build a `renderer::RendererConfig`, pass it to `LaunchOptions::renderer`, and inspect `renderer::available()` when you need a list of adapters. Persist the user's choice with `renderer::save` and `renderer::load`, then restart the process so the new device is created once.
+- **Add a custom effect.** Save a WGSL module that follows `effects::EFFECT_PRELUDE`, load it with `SceneEffect::open`, and paint it in a canvas above the content it should sample. Watch the file and call `reload()` to update without restarting.
+- **Tune Liquid Glass.** Start from a preset such as `LiquidGlassStyle::frosted()` and override `refraction`, `blur`, `thickness`, or `dispersion`. Apply `.scaled(window.scale_factor())` when values are authored in logical pixels.
 - **Add a dialog.** Register a button action, call `widgets::WindowExt::open_dialog` from the handler, and return a dialog with a title and content. The Gallery has a runnable example.
 - **Inspect a shader.** Run `cargo run --example shader_preview -- examples/gradient.wgsl > gradient.ppm`. Open the PPM to see the first frame. If compilation fails, use the emitted WGSL source diagnostic.
 - **Add an extra window.** Use `open_window` with a fresh `View` and `LaunchOptions`. Share application state using a Rust entity when both windows need to edit the same model.
@@ -137,4 +165,4 @@ Desktop uses the existing GPUI backend. Linux and FreeBSD have the vendored WGPU
 
 `Document` parses and loads a source graph. `Document::resolve` evaluates it with a `State`, `Viewport`, and optional named theme. The `Resolved` tree is independent of a window. `View` validates built-in properties, renders using GPUI, and invalidates the entity after an action. Its retained native inputs and sliders use tree identity; `View::replace_document` validates before replacing a running document.
 
-Read the Rust API entries in the generated rustdoc for `gld`, `app`, `widgets`, `effects`, `animation`, `shaders`, and `desktop`. For a complete working application, read `examples/glide_gallery.rs` and the two `.gld` files in `examples/gallery`.
+Read the Rust API entries in the generated rustdoc for `gld`, `app`, `renderer`, `widgets`, `effects`, `animation`, `shaders`, and `desktop`. `renderer` owns backend and adapter selection; `effects` owns the Liquid Glass material and custom scene passes. For a complete working application, read `examples/glide_gallery.rs` and the two `.gld` files in `examples/gallery`.

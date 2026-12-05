@@ -2,8 +2,10 @@ use super::{Diagnostic, Document, Resolved, State, Value, Viewport};
 mod catalog;
 mod controls;
 
+#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+use crate::Glass;
 use crate::{
-    ActiveTheme, Glass,
+    ActiveTheme,
     gpui::{
         AnyElement, App, Context, Hsla, PinchEvent, SharedString, Window, div, linear_color_stop,
         linear_gradient, prelude::*, px, rgb, rgb_to_hsla, rgba,
@@ -33,6 +35,10 @@ pub struct View {
     theme: Option<String>,
     actions: BTreeMap<String, Handler>,
     factories: BTreeMap<String, Factory>,
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    effects: BTreeMap<String, crate::effects::SceneEffect>,
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    started: std::time::Instant,
     viewport: Option<Viewport>,
     controls: Controls,
     #[cfg(not(target_family = "wasm"))]
@@ -48,6 +54,10 @@ impl View {
             theme: None,
             actions: BTreeMap::new(),
             factories: BTreeMap::new(),
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            effects: BTreeMap::new(),
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            started: std::time::Instant::now(),
             viewport: None,
             controls: Controls::new(),
             #[cfg(not(target_family = "wasm"))]
@@ -98,6 +108,29 @@ impl View {
     ) -> Self {
         self.factories.insert(name.into(), Rc::new(factory));
         self
+    }
+
+    /// Register a custom WGSL effect for `effect: "name"` in the document.
+    ///
+    /// Effects are available on Linux and FreeBSD, where Glide owns the scene
+    /// renderer. Use `effect: "one, two"` to compose effects in order and
+    /// `effect-params: "0.5, 2"` to pass up to eight floats.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    pub fn effect(mut self, name: impl Into<String>, effect: crate::effects::SceneEffect) -> Self {
+        self.effects.insert(name.into(), effect);
+        self
+    }
+
+    /// Replace or update a registered effect, typically after a hot reload.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    pub fn set_effect(
+        &mut self,
+        name: impl Into<String>,
+        effect: crate::effects::SceneEffect,
+        cx: &mut Context<Self>,
+    ) {
+        self.effects.insert(name.into(), effect);
+        cx.notify();
     }
 
     /// Read the current Rust state.
@@ -183,7 +216,26 @@ impl View {
             let properties = node.properties();
             let specific = match node.kind() {
                 "Row" | "Column" | "Panel" | "List" | "Scroll" => &["gap", "on-pinch"][..],
-                "Glass" => &["gap", "blur", "on-pinch"][..],
+                "Glass" => &[
+                    "gap",
+                    "blur",
+                    "on-pinch",
+                    "glass",
+                    "refraction",
+                    "highlight",
+                    "thickness",
+                    "edge-width",
+                    "dispersion",
+                    "saturation",
+                    "specular",
+                    "inner-shadow",
+                    "frost",
+                    "contrast",
+                    "brightness",
+                    "adaptive",
+                    "light-x",
+                    "light-y",
+                ][..],
                 "Text" => &["text", "font-size"][..],
                 "Button" => &["text", "on-click", "value", "disabled"][..],
                 "Checkbox" => &["text", "on-change", "checked", "disabled", "bind"][..],
@@ -211,9 +263,29 @@ impl View {
                     );
                 }
                 let valid = match property.as_str() {
-                    "gap" | "padding" | "width" | "height" | "radius" | "font-size" | "blur" => {
+                    "gap" | "padding" | "width" | "height" | "radius" | "font-size" | "blur"
+                    | "saturation" | "specular" | "contrast" => {
                         matches!(value, Value::Number(number) if *number >= 0. && (*number as f32).is_finite())
                     }
+                    "thickness" => {
+                        matches!(value, Value::Number(number) if (0. ..=2.).contains(number))
+                    }
+                    "edge-width" => {
+                        matches!(value, Value::Number(number) if (*number as f32).is_finite() && (*number as f32) > 0.)
+                    }
+                    "refraction" | "brightness" | "light-x" | "light-y" => {
+                        matches!(value, Value::Number(number) if (*number as f32).is_finite())
+                    }
+                    "highlight" | "inner-shadow" | "frost" | "dispersion" | "adaptive" => {
+                        matches!(value, Value::Number(number) if (0. ..= 1.).contains(number))
+                    }
+                    "glass" => matches!(
+                        value,
+                        Value::Text(name) if matches!(
+                            name.as_str(),
+                            "clear" | "frosted" | "thick" | "smoked" | "readable" | "regular"
+                        )
+                    ),
                     "fade-in-ms" => matches!(
                         value,
                         Value::Number(number) if Duration::try_from_secs_f64(number / 1000.).is_ok()
@@ -229,6 +301,25 @@ impl View {
                     }
                     "text" => matches!(value, Value::Text(_) | Value::Number(_) | Value::Bool(_)),
                     "placeholder" => matches!(value, Value::Text(_)),
+                    "effect" => {
+                        let Value::Text(names) = value else {
+                            return Err(
+                                node.error("'effect' requires comma-separated effect names")
+                            );
+                        };
+                        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                        for name in names.split(',').map(str::trim) {
+                            if !self.effects.contains_key(name) {
+                                return Err(node.error(format!("unknown scene effect '{name}'")));
+                            }
+                        }
+                        let _ = names;
+                        cfg!(any(target_os = "linux", target_os = "freebsd"))
+                    }
+                    "effect-params" => {
+                        properties.contains_key("effect")
+                            && matches!(value, Value::Text(text) if effect_parameters(text).is_some())
+                    }
                     "on-click" | "on-change" | "on-pinch" => {
                         let Value::Text(action) = value else {
                             return Err(node.error(format!("'{property}' requires an action name")));
@@ -324,6 +415,102 @@ impl View {
         let body = match node.kind() {
             "Row" => div().flex().flex_row().flex_wrap(),
             "Column" | "Panel" | "List" | "Scroll" => div().flex().flex_col(),
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            "Glass" => {
+                use crate::effects::{LiquidGlassStyle, SceneLiquidGlass};
+                use crate::gpui::{canvas, hsla_to_rgba};
+
+                let mut style = match text(properties, "glass") {
+                    Some("clear") => LiquidGlassStyle::clear(),
+                    Some("frosted") => LiquidGlassStyle::frosted(),
+                    Some("thick") => LiquidGlassStyle::thick(),
+                    Some("smoked") => LiquidGlassStyle::smoked(),
+                    Some("readable") => LiquidGlassStyle::readable(),
+                    _ => LiquidGlassStyle::default(),
+                };
+                if let Some(value) = number(properties, "blur") {
+                    style.blur = value;
+                }
+                if let Some(value) = number(properties, "radius") {
+                    style.radius = value;
+                }
+                if let Some(value) = number(properties, "refraction") {
+                    style.refraction = value;
+                }
+                if let Some(value) = number(properties, "highlight") {
+                    style.highlight = value;
+                }
+                if let Some(value) = number(properties, "thickness") {
+                    style.thickness = value;
+                }
+                if let Some(value) = number(properties, "edge-width") {
+                    style.edge_width = value;
+                }
+                if let Some(value) = number(properties, "dispersion") {
+                    style.dispersion = value;
+                }
+                if let Some(value) = number(properties, "saturation") {
+                    style.saturation = value;
+                }
+                if let Some(value) = number(properties, "specular") {
+                    style.specular = value;
+                }
+                if let Some(value) = number(properties, "inner-shadow") {
+                    style.inner_shadow = value;
+                }
+                if let Some(value) = number(properties, "frost") {
+                    style.frost = value;
+                }
+                if let Some(value) = number(properties, "contrast") {
+                    style.contrast = value;
+                }
+                if let Some(value) = number(properties, "brightness") {
+                    style.brightness = value;
+                }
+                if let Some(value) = number(properties, "adaptive") {
+                    style.adaptive = value;
+                }
+                if let Some(value) = number(properties, "light-x") {
+                    style.light[0] = value;
+                }
+                if let Some(value) = number(properties, "light-y") {
+                    style.light[1] = value;
+                }
+                if let Some(tint) = property_color(properties, "background") {
+                    let tint = hsla_to_rgba(tint);
+                    style.tint = [
+                        tint.color.red,
+                        tint.color.green,
+                        tint.color.blue,
+                        tint.alpha,
+                    ];
+                }
+                if let Some(opacity) = number(properties, "opacity") {
+                    style.tint[3] *= opacity;
+                }
+                let radius = style.radius;
+                let lens = SceneLiquidGlass::new();
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .rounded(px(radius))
+                    .shadow_lg()
+                    .child(
+                        canvas(
+                            |_, _, _| {},
+                            move |bounds, _, window, _| {
+                                let _ =
+                                    lens.paint(window, bounds, style.scaled(window.scale_factor()));
+                            },
+                        )
+                        .absolute()
+                        .left(px(0.))
+                        .top(px(0.))
+                        .size_full(),
+                    )
+            }
+            #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
             "Glass" => {
                 let mut glass = Glass::dark();
                 if let Some(blur) = number(properties, "blur") {
@@ -407,6 +594,19 @@ impl View {
                 cx.notify();
             }));
         }
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        let effect_paint = {
+            text(properties, "effect").map(|names| {
+                let effects: Vec<_> = names
+                    .split(',')
+                    .map(|name| self.effects[name.trim()].clone())
+                    .collect();
+                let params = text(properties, "effect-params")
+                    .and_then(effect_parameters)
+                    .unwrap_or_default();
+                (effects, params, self.started)
+            })
+        };
         let mut opacity = 1.;
         if let Some(target) = number(properties, "opacity") {
             opacity = if flag(properties, "spring-opacity") {
@@ -422,6 +622,35 @@ impl View {
                 target
             };
             body = body.opacity(opacity);
+        }
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        if let Some((effects, params, started)) = effect_paint {
+            use crate::effects::EffectInput;
+            use crate::gpui::canvas;
+            body = body.relative().child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        let mouse = window.mouse_position();
+                        let pointer = [
+                            f32::from(mouse.x - bounds.origin.x),
+                            f32::from(mouse.y - bounds.origin.y),
+                        ];
+                        let input = EffectInput {
+                            time: started.elapsed().as_secs_f32(),
+                            pointer,
+                            params,
+                        };
+                        for effect in &effects {
+                            let _ = effect.paint(window, bounds, input);
+                        }
+                    },
+                )
+                .absolute()
+                .left(px(0.))
+                .top(px(0.))
+                .size_full(),
+            );
         }
         let body = body.id(id);
         let body = if node.kind() == "Scroll" {
@@ -526,6 +755,8 @@ const LAYOUT: &[&str] = &[
     "fade-in-ms",
     "opacity",
     "spring-opacity",
+    "effect",
+    "effect-params",
 ];
 
 fn layout(
@@ -594,6 +825,18 @@ fn number(properties: &State, name: &str) -> Option<f32> {
         Value::Number(value) => Some(*value as f32),
         _ => None,
     }
+}
+
+fn effect_parameters(text: &str) -> Option<[f32; 8]> {
+    let mut parameters = [0.; 8];
+    for (index, value) in text.split(',').enumerate() {
+        let value: f32 = value.trim().parse().ok()?;
+        if !value.is_finite() {
+            return None;
+        }
+        *parameters.get_mut(index)? = value;
+    }
+    Some(parameters)
 }
 
 fn flag(properties: &State, name: &str) -> bool {
