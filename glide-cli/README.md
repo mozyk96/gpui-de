@@ -1,7 +1,7 @@
 # Glide CLI
 
 Install from this checkout with `cargo install --path glide-cli --locked`.
-Use `glide --help` for the command list. See the [Glide Book](https://github.com/mozyk96/gpui-de/blob/master/docs/en/book.md)
+Use `glide --help` for the command list. See the [Glide Book](https://github.com/mozyk96/glide/blob/v1.0.0/docs/en/book.md)
 for setup, templates, and platform support.
 
 ```sh

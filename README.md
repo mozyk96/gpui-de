@@ -11,17 +11,16 @@ APIs for custom widgets and platform integration.
 
 Use Rust 1.95 or newer. On Linux, install your distribution's Wayland/X11,
 fontconfig, and graphics development packages; `glide doctor` checks the
-local environment. To try the release candidate from this checkout:
+local environment. Install Glide and create an app:
 
 ```sh
-cargo install --path glide-cli --locked
-glide new hello --glide-path "$PWD"
+cargo install glide-cli --version 1.0.0
+glide new hello
 cd hello
 glide run
 ```
 
-`--glide-path` uses a local checkout in place of the registry. In apps using
-the registry, add `glide-ui = "1.0"` to `[dependencies]`.
+For an existing app, add `glide-ui = "1.0"` to `[dependencies]`.
 
 ```rust,no_run
 fn main() -> glide_ui::gpui::Result<()> {

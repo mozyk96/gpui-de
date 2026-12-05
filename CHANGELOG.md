@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 — release candidate
+## Glide 1.0.0
 
 - Add `.gld` documents with imports, components, styles, themes, breakpoints,
   keyed lists, reactive state, and Hot Reload that retains the previous valid UI.

@@ -1,7 +1,15 @@
-# Glide 1.0.0 release candidate
+# Glide 1.0.0
 
-Crates: `glide-ui` (framework) and `glide-cli` (`glide` executable).
+Crates: [`glide-ui`](https://crates.io/crates/glide-ui/1.0.0) (framework) and
+[`glide-cli`](https://crates.io/crates/glide-cli/1.0.0) (`glide` executable).
 Minimum Rust version: 1.95. License: Apache-2.0.
+
+```sh
+cargo install glide-cli --version 1.0.0
+glide new hello
+cd hello
+glide run
+```
 
 - Start a declarative application with `app("My App").load("ui/main.gld").run()`.
   Use Rust state, event handlers, components, and styles with disk or embedded UI.
@@ -12,11 +20,19 @@ Minimum Rust version: 1.95. License: Apache-2.0.
   working pipeline.
 - Continue to use native GPUI views, controls, and platform integrations.
 
-KDE Wayland rendering was exercised on both Vulkan and OpenGL. Windows GNU
-type-checking does not build the native DXBC assets. The upstream Windows
-renderer uses D3D11, and **native Windows runtime testing has not been
-performed**. DX12 selection requires an upstream WGPU window integration.
-Refer to the [verification record](validation/GLIDE.md) for other platforms.
+Linux x86_64 Wayland window rendering was tested on Vulkan and OpenGL. X11
+and FreeBSD did not receive dedicated runtime tests. Windows D3D11 was
+cross-type-checked for Windows GNU without native DXBC assets or a native
+runtime test. Android ARM64 was cross-checked; APK packaging and device
+execution were outside the final audit.
 
-See the [changelog](CHANGELOG.md) and the Books in [English](docs/en/book.md),
-[Ukrainian](docs/uk/book.md), and [Russian](docs/ru/book.md).
+Windows WGPU migration, DirectX 12, Metal, WebGPU, 3D, and extensive
+optimization are deferred. See the
+[verification record](https://github.com/mozyk96/glide/blob/v1.0.0/validation/GLIDE.md)
+for details.
+
+See the [changelog](https://github.com/mozyk96/glide/blob/v1.0.0/CHANGELOG.md)
+and the Glide Books in
+[English](https://github.com/mozyk96/glide/blob/v1.0.0/docs/en/book.md),
+[Ukrainian](https://github.com/mozyk96/glide/blob/v1.0.0/docs/uk/book.md), and
+[Russian](https://github.com/mozyk96/glide/blob/v1.0.0/docs/ru/book.md).
