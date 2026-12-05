@@ -9,8 +9,8 @@ use std::{borrow::Cow, collections::BTreeSet};
 pub struct Resolved {
     kind: String,
     key: String,
-    properties: State,
-    children: Vec<Self>,
+    pub(super) properties: State,
+    pub(super) children: Vec<Self>,
     #[cfg(feature = "component")]
     location: (String, usize, usize),
 }
@@ -75,7 +75,7 @@ impl Document {
             document: self,
             active: Vec::new(),
         }
-        .element(&self.root, &scope, "root".into())
+        .element(&self.root, &scope, "root".into(), 0)
     }
 }
 
@@ -164,7 +164,9 @@ impl<'a> Resolver<'a> {
         element: &'a Element,
         scope: &Scope<'_>,
         key: String,
+        depth: usize,
     ) -> Result<Resolved, Diagnostic> {
+        check_depth(element, depth)?;
         if let Some(definition) = self.document.components.get(&element.kind) {
             if self.active.contains(&element.kind.as_str()) {
                 return Err(element.error(format!("recursive component '{}'", element.kind)));
@@ -196,7 +198,7 @@ impl<'a> Resolver<'a> {
             }
             let local = Scope::state(Some(scope), &parameters);
             self.active.push(&element.kind);
-            let expanded = self.element(&definition.element, &local, key);
+            let expanded = self.element(&definition.element, &local, key, depth + 1);
             self.active.pop();
             return expanded;
         }
@@ -230,7 +232,14 @@ impl<'a> Resolver<'a> {
             }
         }
         let mut children = Vec::new();
-        self.children(&element.children, scope, element, "", &mut children)?;
+        self.children(
+            &element.children,
+            scope,
+            element,
+            "",
+            &mut children,
+            depth + 1,
+        )?;
         Ok(Resolved {
             kind: element.kind.clone(),
             key,
@@ -248,11 +257,15 @@ impl<'a> Resolver<'a> {
         location: &Element,
         prefix: &str,
         children: &mut Vec<Resolved>,
+        depth: usize,
     ) -> Result<(), Diagnostic> {
+        check_depth(location, depth)?;
         for (index, node) in nodes.iter().enumerate() {
             let key = format!("{prefix}/{index}");
             match node {
-                Node::Element(element) => children.push(self.element(element, scope, key)?),
+                Node::Element(element) => {
+                    children.push(self.element(element, scope, key, depth + 1)?)
+                }
                 Node::If(expression, then, otherwise) => {
                     let condition = value(expression, scope, location)?;
                     let Value::Bool(condition) = condition.as_ref() else {
@@ -269,6 +282,7 @@ impl<'a> Resolver<'a> {
                         location,
                         &format!("{key}/{suffix}"),
                         children,
+                        depth + 1,
                     )?;
                 }
                 Node::For {
@@ -305,6 +319,7 @@ impl<'a> Resolver<'a> {
                             location,
                             &format!("{key}/{identity}"),
                             children,
+                            depth + 1,
                         )?;
                     }
                 }
@@ -312,4 +327,11 @@ impl<'a> Resolver<'a> {
         }
         Ok(())
     }
+}
+
+fn check_depth(location: &Element, depth: usize) -> Result<(), Diagnostic> {
+    if depth > 256 {
+        return Err(location.error("expanded UI nesting exceeds the resolver stack limit (256)"));
+    }
+    Ok(())
 }

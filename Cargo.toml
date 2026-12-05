@@ -18,6 +18,7 @@ include = [
     "/examples/**/*.gld",
     "/benches/**/*.rs",
     "/docs/**/*.md",
+    "/docs/site.css",
     "/Cargo.toml",
     "/vendor/gpui-ce/**/*",
     "/validation/**/*.md",

@@ -21,9 +21,13 @@ done
 cargo test --locked --doc --all-features
 cargo doc --locked --no-deps --all-features
 site="${CARGO_TARGET_DIR:-target}/doc"
-rustdoc docs/index.md --out-dir "$site"
+cp docs/site.css "$site/glide-site.css"
+rustdoc docs/index.md --markdown-css glide-site.css --out-dir "$site"
 for language in en uk ru; do
     mkdir -p "$site/$language"
-    rustdoc "docs/$language/book.md" --out-dir "$site/$language"
+    rustdoc "docs/$language/book.md" --markdown-css ../glide-site.css --out-dir "$site/$language"
+    page="$site/$language/book.html"
+    sed "s/<html lang=\"en\">/<html lang=\"$language\">/" "$page" > "$page.new"
+    mv "$page.new" "$page"
 done
 printf 'Documentation site: %s/index.html\n' "$site"

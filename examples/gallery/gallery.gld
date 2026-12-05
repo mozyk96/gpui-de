@@ -26,13 +26,13 @@ Scroll {
         style: "card"
         SectionTitle { title: "Controls and state" }
         Text { text: "Project name" }
-        Input { text: "Project name"; placeholder: "Type a name"; value: $name; on-change: "name" }
-        Checkbox { text: "Show typed name"; checked: $show-name; on-change: "show-name" }
+        Input { text: "Project name"; placeholder: "Type a name"; bind: "name" }
+        Checkbox { text: "Show typed name"; bind: "show-name" }
         if $show-name {
             Text { text: $name; color: $theme.accent }
         }
         Text { text: "Progress" }
-        Slider { value: $progress; on-change: "progress" }
+        Slider { bind: "progress" }
         Progress { value: $progress }
         Row {
             gap: 8
@@ -63,13 +63,16 @@ Scroll {
 
     Panel {
         style: "card"
+        on-pinch: "adjust-opacity"
         SectionTitle { title: "Materials and custom drawing" }
         Optics {
             Glass {
                 padding: 14; radius: 16; blur: 18; background: "#202b45aa"
+                opacity: $glass-opacity; spring-opacity: true
                 Text { text: "Translucent glass"; color: "#ffffff" }
             }
         }
         Text { text: $optics-description; color: $theme.muted }
+        Button { text: "Toggle glass opacity"; on-click: "adjust-opacity" }
     }
 }

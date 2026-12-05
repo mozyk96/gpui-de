@@ -3,9 +3,9 @@ mod catalog;
 mod controls;
 
 use crate::{
-    Glass,
+    ActiveTheme, Glass,
     gpui::{
-        AnyElement, App, Context, Hsla, SharedString, Window, div, linear_color_stop,
+        AnyElement, App, Context, Hsla, PinchEvent, SharedString, Window, div, linear_color_stop,
         linear_gradient, prelude::*, px, rgb, rgb_to_hsla, rgba,
     },
     widgets::{Disableable, button::Button, checkbox::Checkbox, progress::Progress},
@@ -158,22 +158,44 @@ impl View {
     }
 
     fn resolve(&self, document: &Document, viewport: Viewport) -> Result<Resolved, Diagnostic> {
-        let root = document.resolve(&self.state, viewport, self.theme.as_deref())?;
-        self.validate(&root)?;
+        let mut root = document.resolve(&self.state, viewport, self.theme.as_deref())?;
+        self.prepare(&mut root)?;
         Ok(root)
     }
 
-    fn validate(&self, node: &Resolved) -> Result<(), Diagnostic> {
+    fn prepare(&self, node: &mut Resolved) -> Result<(), Diagnostic> {
         if !self.factories.contains_key(node.kind()) {
+            if let Some(binding) = control_binding(node.kind())
+                && let Some(name) = node.properties.get("bind")
+            {
+                let Value::Text(name) = name else {
+                    return Err(node.error("'bind' requires a Rust state name as text"));
+                };
+                if node.properties.contains_key(binding) {
+                    return Err(node.error(format!("use either 'bind' or '{binding}'")));
+                }
+                let value = self
+                    .state
+                    .get(name)
+                    .ok_or_else(|| node.error(format!("unknown Rust state '{name}'")))?;
+                node.properties.insert(binding.into(), value.clone());
+            }
             let properties = node.properties();
             let specific = match node.kind() {
-                "Row" | "Column" | "Panel" | "List" | "Scroll" => &["gap"][..],
-                "Glass" => &["gap", "blur"][..],
+                "Row" | "Column" | "Panel" | "List" | "Scroll" => &["gap", "on-pinch"][..],
+                "Glass" => &["gap", "blur", "on-pinch"][..],
                 "Text" => &["text", "font-size"][..],
                 "Button" => &["text", "on-click", "value", "disabled"][..],
-                "Checkbox" => &["text", "on-change", "checked", "disabled"][..],
-                "Input" => &["text", "value", "placeholder", "on-change", "disabled"][..],
-                "Slider" => &["value", "on-change", "disabled"][..],
+                "Checkbox" => &["text", "on-change", "checked", "disabled", "bind"][..],
+                "Input" => &[
+                    "text",
+                    "value",
+                    "placeholder",
+                    "on-change",
+                    "disabled",
+                    "bind",
+                ][..],
+                "Slider" => &["value", "on-change", "disabled", "bind"][..],
                 "Tabs" => &["items", "selected", "on-change"][..],
                 "Menu" => &["text", "items", "on-change", "disabled"][..],
                 "Table" => &["text", "columns", "rows"][..],
@@ -196,7 +218,7 @@ impl View {
                         value,
                         Value::Number(number) if Duration::try_from_secs_f64(number / 1000.).is_ok()
                     ),
-                    "full" | "grow" | "shadow" | "disabled" | "checked" => {
+                    "full" | "grow" | "shadow" | "disabled" | "checked" | "spring-opacity" => {
                         matches!(value, Value::Bool(_))
                     }
                     "background" | "color" | "gradient-end" => {
@@ -207,7 +229,7 @@ impl View {
                     }
                     "text" => matches!(value, Value::Text(_) | Value::Number(_) | Value::Bool(_)),
                     "placeholder" => matches!(value, Value::Text(_)),
-                    "on-click" | "on-change" => {
+                    "on-click" | "on-change" | "on-pinch" => {
                         let Value::Text(action) = value else {
                             return Err(node.error(format!("'{property}' requires an action name")));
                         };
@@ -220,6 +242,9 @@ impl View {
                         matches!(value, Value::Number(number) if (0. ..= 100.).contains(number))
                     }
                     "value" if node.kind() == "Input" => matches!(value, Value::Text(_)),
+                    "opacity" => {
+                        matches!(value, Value::Number(value) if (0. ..= 1.).contains(value))
+                    }
                     _ => true,
                 };
                 if !valid {
@@ -266,10 +291,13 @@ impl View {
             {
                 return Err(node.error("'gradient-angle' requires 'gradient-end'"));
             }
+            if flag(properties, "spring-opacity") && !properties.contains_key("opacity") {
+                return Err(node.error("'spring-opacity' requires an 'opacity' target"));
+            }
             catalog::validate(node)?;
         }
-        for child in node.children() {
-            self.validate(child)?;
+        for child in &mut node.children {
+            self.prepare(child)?;
         }
         Ok(())
     }
@@ -340,20 +368,10 @@ impl View {
                     .checked(flag(properties, "checked"))
                     .disabled(disabled)
                     .aria_disabled(disabled);
-                if let Some(name) = text(properties, "on-change") {
-                    let name = name.to_owned();
-                    let handler = self.actions[&name].clone();
+                let binding = Binding::new(properties);
+                if binding.is_connected() {
                     checkbox = checkbox.on_click(cx.listener(move |view, checked, window, cx| {
-                        handler(
-                            Action {
-                                name: name.clone(),
-                                value: Some(Value::Bool(*checked)),
-                            },
-                            &mut view.state,
-                            window,
-                            cx,
-                        );
-                        cx.notify();
+                        binding.deliver(view, Value::Bool(*checked), window, cx);
                     }));
                 }
                 div().child(checkbox)
@@ -372,22 +390,109 @@ impl View {
             "Spacer" => div(),
             _ => unreachable!("only validated nodes are rendered"),
         };
-        let mut body = layout(body, properties, node.kind() != "Glass").id(id);
-        if node.kind() == "Scroll" {
-            body = body.overflow_y_scroll();
+        let mut body = layout(body, properties, node.kind() != "Glass");
+        if let Some(name) = text(properties, "on-pinch") {
+            let name = name.to_owned();
+            let handler = self.actions[&name].clone();
+            body = body.on_pinch(cx.listener(move |view, event: &PinchEvent, window, cx| {
+                handler(
+                    Action {
+                        name: name.clone(),
+                        value: Some(Value::Number(event.delta.into())),
+                    },
+                    &mut view.state,
+                    window,
+                    cx,
+                );
+                cx.notify();
+            }));
         }
-        let body = body.children(children);
+        let mut opacity = 1.;
+        if let Some(target) = number(properties, "opacity") {
+            opacity = if flag(properties, "spring-opacity") {
+                crate::base::spring(
+                    SharedString::from(path.clone()),
+                    target,
+                    cx.theme().motion_tokens().spring_control,
+                    window,
+                    cx,
+                )
+                .clamp(0., 1.)
+            } else {
+                target
+            };
+            body = body.opacity(opacity);
+        }
+        let body = body.id(id);
+        let body = if node.kind() == "Scroll" {
+            let content = div()
+                .flex()
+                .flex_col()
+                .flex_shrink_0()
+                .gap(px(number(properties, "gap").unwrap_or_default()))
+                .children(children);
+            body.overflow_y_scroll().child(content)
+        } else {
+            body.children(children)
+        };
         if let Some(Value::Number(milliseconds)) = properties.get("fade-in-ms")
             && *milliseconds > 0.
         {
-            return crate::animation::fade_in(
+            return crate::animation::fade_in_with_opacity(
                 body,
                 SharedString::from(path),
                 Duration::from_secs_f64(*milliseconds / 1000.),
+                opacity,
             )
             .into_any_element();
         }
         body.into_any_element()
+    }
+}
+
+fn control_binding(kind: &str) -> Option<&'static str> {
+    match kind {
+        "Input" | "Slider" => Some("value"),
+        "Checkbox" => Some("checked"),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Default)]
+struct Binding {
+    state: Option<String>,
+    action: Option<String>,
+}
+
+impl Binding {
+    fn new(properties: &State) -> Self {
+        Self {
+            state: text(properties, "bind").map(str::to_owned),
+            action: text(properties, "on-change").map(str::to_owned),
+        }
+    }
+
+    fn is_connected(&self) -> bool {
+        self.state.is_some() || self.action.is_some()
+    }
+
+    fn deliver(&self, view: &mut View, value: Value, window: &mut Window, cx: &mut Context<View>) {
+        if let Some(name) = &self.state {
+            view.state.insert(name.clone(), value.clone());
+        }
+        if let Some(name) = &self.action {
+            let handler = view.actions[name].clone();
+            handler(
+                Action {
+                    name: name.clone(),
+                    value: Some(value),
+                },
+                &mut view.state,
+                window,
+                cx,
+            );
+        }
+        cx.notify();
     }
 }
 
@@ -419,6 +524,8 @@ const LAYOUT: &[&str] = &[
     "gradient-end",
     "gradient-angle",
     "fade-in-ms",
+    "opacity",
+    "spring-opacity",
 ];
 
 fn layout(
@@ -551,21 +658,84 @@ mod tests {
                 .update(app, |_, window, app| {
                     window.render_frame(app);
                     assert_eq!(readout.get(), Some(0.));
+                    window.click("control", app);
                     view.update(app, |view, cx| {
-                        view.dispatch(
-                            Action {
-                                name: "increment".into(),
-                                value: None,
-                            },
-                            window,
-                            cx,
-                        )
-                        .unwrap();
                         let invalid = Document::parse("Unknown {}").unwrap();
                         assert!(view.replace_document(invalid, cx).is_err());
                     });
                     window.render_frame(app);
                     assert_eq!(readout.get(), Some(1.));
+                })
+                .unwrap();
+        });
+    }
+
+    #[gpui_kit::test]
+    fn catalog_exposes_native_table_and_menu_accessibility(cx: &mut TestAppContext) {
+        let document = Document::parse(
+            r#"Column {
+                Tabs { items: $labels; selected: 0 }
+                Menu { text: "Actions"; items: $labels }
+                Table { text: "Inventory"; columns: $labels; rows: $rows }
+            }"#,
+        )
+        .unwrap();
+        let view = View::new(document)
+            .with_state("labels", Value::List(vec!["Name".into(), "Count".into()]))
+            .with_state(
+                "rows",
+                Value::List(vec![Value::List(vec!["Glide".into(), 1.0.into()])]),
+            );
+        cx.update(|app| {
+            crate::initialize(app, crate::ColorMode::Dark);
+            let (window, _) =
+                crate::open_window_with(Default::default(), app, |_, cx| cx.new(|_| view)).unwrap();
+            window
+                .update(app, |_, window, app| {
+                    window.set_a11y_forced(true);
+                    window.render_frame(app);
+                    let tree = window.a11y_tree().expect("native accessibility tree");
+                    for label in ["Actions", "Inventory", "Name"] {
+                        assert!(
+                            tree.nodes
+                                .iter()
+                                .any(|(_, node)| node.label() == Some(label)),
+                            "missing accessible label {label}"
+                        );
+                    }
+                })
+                .unwrap();
+        });
+    }
+
+    #[gpui_kit::test]
+    fn forwards_pinch_delta_to_rust(cx: &mut TestAppContext) {
+        use crate::gpui::{InputEvent, TouchPhase, point};
+
+        let document = Document::parse(r#"Panel { full: true; on-pinch: "zoom" }"#).unwrap();
+        let view = View::new(document)
+            .with_state("delta", 0.)
+            .on("zoom", |event, state, _, _| {
+                state.insert("delta".into(), event.value.expect("pinch delta"));
+            });
+        cx.update(|app| {
+            crate::initialize(app, crate::ColorMode::Dark);
+            let (window, view) =
+                crate::open_window_with(Default::default(), app, |_, cx| cx.new(|_| view)).unwrap();
+            window
+                .update(app, |_, window, app| {
+                    window.render_frame(app);
+                    window.dispatch_event(
+                        PinchEvent {
+                            position: point(px(50.), px(50.)),
+                            delta: 0.25,
+                            phase: TouchPhase::Moved,
+                            ..Default::default()
+                        }
+                        .to_platform_input(),
+                        app,
+                    );
+                    assert_eq!(view.read(app).state()["delta"], Value::Number(0.25));
                 })
                 .unwrap();
         });

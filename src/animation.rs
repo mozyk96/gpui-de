@@ -23,10 +23,19 @@ pub fn fade_in<E: IntoElement + Styled + 'static>(
     id: impl Into<ElementId>,
     duration: Duration,
 ) -> AnimationElement<E> {
+    fade_in_with_opacity(element, id, duration, 1.)
+}
+
+pub(crate) fn fade_in_with_opacity<E: IntoElement + Styled + 'static>(
+    element: E,
+    id: impl Into<ElementId>,
+    duration: Duration,
+    opacity: f32,
+) -> AnimationElement<E> {
     element.with_animation(
         id,
         Animation::new(duration).with_easing(ease_out_cubic),
-        |element, t| element.opacity(t).mt(px(8. * (1. - t))),
+        move |element, t| element.opacity(t * opacity).mt(px(8. * (1. - t))),
     )
 }
 

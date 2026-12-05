@@ -49,8 +49,9 @@ frame after each accepted save; compilation errors are printed to stderr.
 
 ## Platform support
 
-Glide retains the GPUI-DE platform implementations. The table below records
-the prior GPUI-DE 1.0.0 validation baseline. See
+Glide retains the GPUI-DE platform implementations. See
+[Glide migration verification](validation/GLIDE.md) for the new code.
+The table below records the prior GPUI-DE 1.0.0 validation baseline. See
 [RELEASE_NOTES.md](RELEASE_NOTES.md) for the historical release summary and
 [ROADMAP.md](ROADMAP.md) for the remaining validation work.
 

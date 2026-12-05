@@ -1,4 +1,4 @@
-use super::{Action, Resolved, Value, View, flag, label, number, text};
+use super::{Binding, Resolved, Value, View, flag, label, number, text};
 use crate::{
     gpui::{AnyElement, AppContext, Context, Entity, IntoElement, Subscription, Window},
     widgets::{
@@ -12,7 +12,7 @@ pub(super) type Controls = BTreeMap<String, Control>;
 
 pub(super) struct Control {
     state: ControlState,
-    action: Option<String>,
+    binding: Binding,
     applied_value: Option<Value>,
     _subscription: Subscription,
 }
@@ -31,7 +31,7 @@ impl Control {
         cx: &mut Context<View>,
     ) -> (Self, AnyElement) {
         let properties = node.properties();
-        let action = text(properties, "on-change").map(str::to_owned);
+        let binding = Binding::new(properties);
         let disabled = flag(properties, "disabled");
         let mut control = match (node.kind(), previous) {
             (
@@ -56,7 +56,7 @@ impl Control {
             ("Slider", _) => Self::slider(path, window, cx),
             _ => unreachable!("only stateful controls use the retained control store"),
         };
-        control.action = action;
+        control.binding = binding;
         let requested = properties.get("value");
         let binding_changed = control.applied_value.as_ref() != requested;
         let element = match &mut control.state {
@@ -113,7 +113,7 @@ impl Control {
             });
         Self {
             state: ControlState::Input(entity, String::new()),
-            action: None,
+            binding: Binding::default(),
             applied_value: None,
             _subscription: subscription,
         }
@@ -129,7 +129,7 @@ impl Control {
         });
         Self {
             state: ControlState::Slider(entity),
-            action: None,
+            binding: Binding::default(),
             applied_value: None,
             _subscription: subscription,
         }
@@ -137,25 +137,12 @@ impl Control {
 }
 
 fn deliver(view: &mut View, path: &str, value: Value, window: &mut Window, cx: &mut Context<View>) {
-    let Some(name) = view
-        .controls
-        .get(path)
-        .and_then(|control| control.action.clone())
-    else {
-        return;
-    };
-    // Rendering validates the binding before installing this retained control.
-    let handler = view.actions[&name].clone();
-    handler(
-        Action {
-            name,
-            value: Some(value),
-        },
-        &mut view.state,
-        window,
-        cx,
-    );
-    cx.notify();
+    if let Some(control) = view.controls.get(path)
+        && control.binding.is_connected()
+    {
+        let binding = control.binding.clone();
+        binding.deliver(view, value, window, cx);
+    }
 }
 
 #[cfg(all(test, feature = "test-support"))]
@@ -170,11 +157,11 @@ mod tests {
     #[gpui_kit::test]
     fn native_text_entry_updates_the_rust_binding(cx: &mut TestAppContext) {
         let document =
-            Document::parse(r#"Input { text: "Name"; value: $name; on-change: "edit" }"#).unwrap();
+            Document::parse(r#"Input { text: "Name"; bind: "name"; on-change: "edit" }"#).unwrap();
         let view = View::new(document)
             .with_state("name", "")
             .on("edit", |event, state, _, _| {
-                state.insert("name".into(), event.value.unwrap());
+                assert_eq!(state["name"], event.value.unwrap());
             });
         let view = cx.update(|app| {
             crate::initialize(app, crate::ColorMode::Dark);

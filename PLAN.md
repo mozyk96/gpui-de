@@ -6,11 +6,13 @@
 - [x] Add embedded release UI and development reload; test invalid saves, imports, and state retention.
 - [x] Build a runnable Gallery with stateful controls, dialogs, notifications, gradients, and a custom Liquid Glass canvas.
 - [x] Expose declarative menus, tabs, and tables in the Gallery.
-- [ ] Extend declarative notifications, motion, and gestures beyond the existing native API.
-- [ ] Validate native integrations and platform support; document iOS and WebAssembly feasibility.
+- [x] Add entry transitions, spring-driven opacity, and platform pinch actions to `.gld`.
+- [ ] Extend declarative notifications and gestures beyond the current controls and Rust APIs.
+- [x] Investigate and type-check iOS and WebAssembly; record current limitations.
+- [ ] Complete native integration and runtime checks on the remaining platforms.
 - [x] Build the introductory English, Ukrainian, and Russian Book and HTML site; validate examples and structural translation parity.
 - [ ] Expand the Book, cookbook, illustrated catalog, and localized API coverage to match the release scope.
-- [ ] Run grouped regression, rendering, platform, performance, and packaging checks.
+- [x] Run regression, rendering, cross-target, performance, and packaging checks; record results and gaps in `validation/GLIDE.md`.
 - [ ] Publish Glide and verify installation and release artifacts; then retire the previous GitHub releases and yank the previous crate versions.
 
 ## Baseline and design

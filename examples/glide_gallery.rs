@@ -32,6 +32,7 @@ mod desktop {
             .with_theme("Midnight")
             .with_state("name", "Glide")
             .with_state("progress", 40.)
+            .with_state("glass-opacity", 1.)
             .with_state("show-name", true)
             .with_state(
                 "sections",
@@ -71,24 +72,9 @@ mod desktop {
                     ),
                 ]),
             )
-            .on("name", |event, state, _, _| {
-                if let Some(Value::Text(name)) = event.value {
-                    state.insert("name".into(), Value::Text(name));
-                }
-            })
-            .on("progress", |event, state, _, _| {
-                if let Some(Value::Number(progress)) = event.value {
-                    state.insert("progress".into(), Value::Number(progress));
-                }
-            })
             .on("section", |event, state, _, _| {
                 if let Some(Value::Number(index)) = event.value {
                     state.insert("section".into(), Value::Number(index));
-                }
-            })
-            .on("show-name", |event, state, _, _| {
-                if let Some(Value::Bool(show)) = event.value {
-                    state.insert("show-name".into(), Value::Bool(show));
                 }
             })
             .on("reverse", |_, state, _, _| {
@@ -102,6 +88,16 @@ mod desktop {
                         .title("The dialog is native")
                         .child("The button dispatches a Rust action that opens this modal.")
                 });
+            })
+            .on("adjust-opacity", |event, state, _, _| {
+                if let Value::Number(opacity) = state["glass-opacity"] {
+                    let next = match event.value {
+                        Some(Value::Number(delta)) => (opacity + delta).clamp(0.25, 1.),
+                        _ if opacity > 0.75 => 0.45,
+                        _ => 1.,
+                    };
+                    state.insert("glass-opacity".into(), next.into());
+                }
             })
             .on("notification", |_, _, window, cx| {
                 window.push_notification("Glide Gallery notification", cx);

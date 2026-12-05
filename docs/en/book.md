@@ -32,7 +32,7 @@ Exercise: change the increment to `2.` and the button text to `"Add two"`. If th
 
 ## 2. Bind controls and use a breakpoint
 
-Put editable application data in Rust state. In the Gallery, an `Input` reads `value: $name` and sends text to the Rust handler in `on-change`. The handler writes the text to `name`, updating dependent elements. Omit `value` for an input that retains its own draft while mounted.
+Put editable application data in Rust state. In the Gallery, `Input { text: "Project name"; bind: "name" }` reads and writes the `name` entry, updating dependent elements. `Input`, `Checkbox`, and `Slider` accept `bind`. An optional `on-change` handler sees state after the write. To handle changes yourself, use `value: $name` with `on-change`. Omit both `value` and `bind` for an input that retains its own draft while mounted.
 
 Resize the Gallery below 620 logical pixels. The `if $viewport.width < 620` branch changes the caption. `Row` wraps and `Column` stacks children. Use `Scroll` with a constrained height or `full: true` when content can grow beyond the window. Exercise: add an `else` branch to a checkbox-controlled section.
 
@@ -41,6 +41,34 @@ Resize the Gallery below 620 logical pixels. The `if $viewport.width < 620` bran
 Place shared components, styles, and themes in another `.gld` file and import it by relative path. Keep one root in the entry document. Use `View::load` for disk UI and `Document::embedded` with `include_str!` for distribution. Embedded documents do not need the source files or a watcher at runtime; they are parsed when loaded.
 
 Run `cargo run --example glide_gallery -- --watch` from the repository. Edit a label in `examples/gallery/components.gld`, save, and see it change without resetting the slider. To check error recovery, omit a closing brace, save, then fix it. The terminal reports the invalid save; the previous view remains visible. Use `cargo run --release --example glide_gallery` to exercise the embedded path.
+
+You can also test bindings without opening a window. This example loads an imported component and verifies the resulting tree:
+
+```rust
+use glide_ui::gld::{Document, State, Value, Viewport};
+
+let document = Document::embedded("app.gld", &[
+    ("app.gld", r#"
+        import "parts.gld"
+        Column {
+            for name in $names key $name { Greeting { title: $name } }
+        }
+    "#),
+    ("parts.gld", r#"
+        component Greeting {
+            prop title: "Guest"
+            Text { text: $title }
+        }
+    "#),
+])?;
+let state = State::from([("names".into(), Value::List(vec!["Ada".into(), "Grace".into()]))]);
+let root = document.resolve(&state, Viewport::new(640., 480.), None)?;
+assert_eq!(root.children().len(), 2);
+assert_eq!(root.children()[1].properties()["text"], Value::from("Grace"));
+# Ok::<(), glide_ui::gld::Diagnostic>(())
+```
+
+Exercise: pass a second `"Ada"` and verify the duplicate key diagnostic. If names can repeat in your data, use records with a separate stable ID.
 
 ## 4. Extend the native view
 
@@ -90,6 +118,8 @@ Use `application`, `initialize`, and `open_window_with` for custom startup and m
 All built-ins accept `padding`, `width`, `height`, `radius`, `full`, `grow`, `shadow`, `background`, and `color`. Lengths are logical pixels. Colors use `#RRGGBB` or `#RRGGBBAA`. For a two-stop gradient, set `background`, `gradient-end`, and optionally `gradient-angle` (degrees, default `90`) on a non-`Glass` element.
 
 Use `fade-in-ms: 180` for an entry transition. Set it to `0` or bind it to a Rust preference that supplies `0` when reduced motion is enabled.
+
+Set `opacity` between `0` and `1`. With `spring-opacity: true`, changes to that property use the native theme's control spring. Containers accept `on-pinch` and send the platform's incremental scale change as a number. Provide a button for devices without pinch events, as the Gallery does for glass opacity.
 
 For dialogs, notifications, dock layouts, interactive data tables, and virtual lists, use the corresponding `widgets` modules in Rust. `effects::SceneLiquidGlass` uses the current scene layer on Linux and FreeBSD; `effects::LiquidGlass` takes an offscreen texture. `shaders` exposes WGSL validation and preview. Use `animation` for timelines, springs, and motion gestures. Canvas draws using the same GPUI window as the other elements.
 
