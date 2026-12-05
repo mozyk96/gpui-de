@@ -1,4 +1,4 @@
-# GPUI-DE 1.0 validation
+# Glide 1.0 validation
 
 ## Linux: compositor and graphical regression
 
@@ -33,7 +33,7 @@ next-frame callback. `FRAMES` describes intervals between live GPUI renders.
 These are application timestamps; use compositor presentation feedback or an
 external measurement to establish display latency.
 
-The standard GPUI-DE build compiles the Linux/FreeBSD backend recorded in
+The standard Glide build compiles the Linux/FreeBSD backend recorded in
 [`vendor/gpui-ce`](../vendor/gpui-ce/README.md). The renderer takes a GPU-only
 snapshot at each effect boundary. A custom pass
 receives the current layer, separate from its destination, and executes in
@@ -46,7 +46,7 @@ offscreen `LiquidGlass` APIs are still available.
 the scene behind the lens first and its foreground content afterwards. For
 custom shaders use `paint_scene_backdrop` and honor the content mask and
 premultiplied-alpha contract in its Rustdoc. Start the application with
-`gpui_de::application` or `gpui_de::run`.
+`glide_ui::application` or `glide_ui::run`.
 
 ## Windows: native DXBC
 
@@ -80,8 +80,8 @@ key, and verifies the signature. The manually dispatched workflow archives the
 APK. On a matching ARM64 test device or emulator:
 
 ```sh
-adb install -r target/android-validation/gpui-de-validation.apk
-adb shell am start -n org.gpui_de.validation/android.app.NativeActivity
+adb install -r target/android-validation/glide-ui-validation.apk
+adb shell am start -n org.glide_ui.validation/android.app.NativeActivity
 ```
 
 Tap the counter, rotate the device, switch away and resume, and confirm

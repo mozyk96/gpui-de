@@ -1,4 +1,4 @@
-//! Common imports for GPUI-DE applications.
+//! Common imports for Glide applications.
 #[cfg(feature = "component")]
 pub use crate::{ActiveTheme, ContentPanel, Theme, ThemeMode, Workspace, tabs};
 pub use crate::{

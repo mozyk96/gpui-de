@@ -1,6 +1,6 @@
-//! # GPUI Developer Edition
+//! # Glide
 //!
-//! `gpui-de` is a small, opinionated layer on top of the
+//! `glide-ui` is a small, opinionated layer on top of the
 //! [GPUI Community Edition](https://github.com/gpui-ce/gpui-ce) toolkit. It
 //! packages application startup, theming, dock layouts, animation helpers and
 //! a reusable glass effect so a native desktop app can be started in
@@ -12,7 +12,7 @@
 //! ## Desktop quick start
 //!
 //! ```no_run
-//! use gpui_de::prelude::*;
+//! use glide_ui::prelude::*;
 //!
 //! struct Hello;
 //!
@@ -23,13 +23,13 @@
 //!             .flex()
 //!             .items_center()
 //!             .justify_center()
-//!             .child("Hello from GPUI-DE")
+//!             .child("Hello from Glide")
 //!     }
 //! }
 //!
 //! fn main() {
 //!     # #[cfg(not(any(target_os = "android", target_os = "ios")))]
-//!     gpui_de::run(
+//!     glide_ui::run(
 //!         LaunchOptions::new("Hello"),
 //!         |_, cx| cx.new(|_| Hello),
 //!     );

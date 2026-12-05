@@ -1,8 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.gpui_de.validation"
+    package="org.glide_ui.validation"
     android:versionCode="1" android:versionName="1.0.0">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
-    <application android:label="GPUI-DE validation" android:hasCode="false"
+    <application android:label="Glide validation" android:hasCode="false"
         android:extractNativeLibs="false">
         <activity android:name="android.app.NativeActivity" android:exported="true"
             android:configChanges="orientation|keyboardHidden|screenSize">

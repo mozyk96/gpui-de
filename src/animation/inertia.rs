@@ -36,7 +36,7 @@ pub struct InertiaSample {
 /// to stop requesting frames once motion settles.
 ///
 /// ```
-/// use gpui_de::animation::{Inertia, InertiaConfig};
+/// use glide_ui::animation::{Inertia, InertiaConfig};
 /// use std::time::Duration;
 ///
 /// let mut scroll = Inertia::with_config(120., 400., InertiaConfig {
@@ -46,7 +46,7 @@ pub struct InertiaSample {
 /// scroll.advance(Duration::from_millis(16));
 /// assert!(scroll.sample().position > 120.);
 /// assert!(scroll.sample().velocity < 400.);
-/// # Ok::<(), gpui_de::animation::InertiaError>(())
+/// # Ok::<(), glide_ui::animation::InertiaError>(())
 /// ```
 #[derive(Clone, Debug)]
 pub struct Inertia {

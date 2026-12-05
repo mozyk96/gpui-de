@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 /// logical pixels. Use two trackers for a two-dimensional gesture.
 ///
 /// ```
-/// use gpui_de::animation::{InertiaConfig, MotionGesture};
+/// use glide_ui::animation::{InertiaConfig, MotionGesture};
 /// use std::time::{Duration, Instant};
 ///
 /// let start = Instant::now();
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 /// let mut inertia = gesture.release(sample, Duration::from_millis(100), InertiaConfig::default())?;
 /// inertia.advance(Duration::from_millis(16));
 /// assert!(inertia.sample().position > 84.);
-/// # Ok::<(), gpui_de::animation::InertiaError>(())
+/// # Ok::<(), glide_ui::animation::InertiaError>(())
 /// ```
 #[derive(Debug)]
 pub struct MotionGesture {

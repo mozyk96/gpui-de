@@ -24,8 +24,8 @@ impl FrameClock {
     /// Advance a timeline, schedule another frame if needed, and return its position.
     ///
     /// ```no_run
-    /// use gpui_de::animation::{AnimationClip, FrameClock, Timeline};
-    /// use gpui_de::prelude::*;
+    /// use glide_ui::animation::{AnimationClip, FrameClock, Timeline};
+    /// use glide_ui::prelude::*;
     /// use std::time::Duration;
     ///
     /// fn render_opacity(

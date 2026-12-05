@@ -1,7 +1,7 @@
 //! NativeActivity entry point for the Android validation APK.
 #![cfg(target_os = "android")]
 
-use gpui_de::{gpui::AppContext, prelude::*, widgets::button::Button};
+use glide_ui::{gpui::AppContext, prelude::*, widgets::button::Button};
 
 struct Counter(usize);
 
@@ -28,8 +28,8 @@ impl Render for Counter {
 #[allow(unsafe_code)]
 fn android_main(app: android_activity::AndroidApp) {
     gpui_mobile::android::jni::run_native_activity(app, |cx| {
-        gpui_de::initialize(cx, ColorMode::Dark);
-        gpui_de::open_window_with(Default::default(), cx, |_, cx| cx.new(|_| Counter(0)))
+        glide_ui::initialize(cx, ColorMode::Dark);
+        glide_ui::open_window_with(Default::default(), cx, |_, cx| cx.new(|_| Counter(0)))
             .expect("open the Android validation window");
     });
 }

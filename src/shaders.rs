@@ -8,7 +8,7 @@
 //! GPUI. Device features and binding layouts are validated by that renderer.
 //!
 //! ```
-//! use gpui_de::shaders::{BindingKind, ShaderSource, ShaderStage};
+//! use glide_ui::shaders::{BindingKind, ShaderSource, ShaderStage};
 //!
 //! let shader = ShaderSource::parse(r#"
 //! @group(0) @binding(1) var<uniform> tint: vec4<f32>;
@@ -20,7 +20,7 @@
 //! assert_eq!(shader.entry_points()[0].stage, ShaderStage::Fragment);
 //! assert_eq!(shader.bindings()[0].kind, BindingKind::UniformBuffer);
 //! assert!(shader.constants()[0].has_default);
-//! # Ok::<(), gpui_de::shaders::ShaderDiagnostic>(())
+//! # Ok::<(), glide_ui::shaders::ShaderDiagnostic>(())
 //! ```
 
 use naga::valid::{Capabilities, ValidationFlags, Validator};

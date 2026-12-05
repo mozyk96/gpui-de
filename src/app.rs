@@ -35,7 +35,7 @@ pub enum ColorMode {
 
 /// Configuration for the desktop single-window runner.
 ///
-/// The defaults open a 1280x800 window titled `GPUI-DE`, centered on the
+/// The defaults open a 1280x800 window titled `Glide`, centered on the
 /// primary display, following the system appearance.
 #[derive(Clone, Debug)]
 pub struct LaunchOptions {
@@ -59,7 +59,7 @@ pub struct LaunchOptions {
 impl Default for LaunchOptions {
     fn default() -> Self {
         Self {
-            title: "GPUI-DE".into(),
+            title: "Glide".into(),
             size: size(px(1280.), px(800.)),
             min_size: Some(size(px(640.), px(420.))),
             color_mode: ColorMode::System,
@@ -158,7 +158,7 @@ impl LaunchOptions {
 /// source with `Application::with_assets` to supply your own assets.
 /// Call [`initialize`] inside `Application::run`.
 ///
-/// On Linux and FreeBSD this selects GPUI-DE's WGPU backend, which supports
+/// On Linux and FreeBSD this selects Glide's WGPU backend, which supports
 /// in-scene backdrop effects. [`crate::gpui::application`] remains available
 /// to applications that need the upstream platform.
 ///
@@ -186,14 +186,14 @@ pub fn initialize(cx: &mut App, color_mode: ColorMode) {
     apply_color_mode(color_mode, cx);
 }
 
-/// Run a single-window GPUI-DE application.
+/// Run a single-window Glide application.
 ///
 /// This initializes the enabled GPUI Kit layers, applies the requested theme,
 /// opens one centered window and activates it. The `build` closure receives
 /// the window and app so it can construct your root view.
 ///
 /// ```no_run
-/// use gpui_de::prelude::*;
+/// use glide_ui::prelude::*;
 ///
 /// struct App;
 ///
@@ -204,7 +204,7 @@ pub fn initialize(cx: &mut App, color_mode: ColorMode) {
 /// }
 ///
 /// fn main() {
-///     gpui_de::run(LaunchOptions::new("My App").dark(), |_, cx| {
+///     glide_ui::run(LaunchOptions::new("My App").dark(), |_, cx| {
 ///         cx.new(|_| App)
 ///     });
 /// }
@@ -232,7 +232,7 @@ pub fn run<V>(
     });
 }
 
-/// Open a window using GPUI-DE's launch settings.
+/// Open a window using Glide's launch settings.
 ///
 /// Call [`initialize`] first. The color mode in `options` is used by the
 /// single-window runner; this function does not change the application theme.
@@ -252,7 +252,7 @@ pub fn open_window<V: Render>(
 /// application quits.
 ///
 /// ```no_run
-/// use gpui_de::prelude::*;
+/// use glide_ui::prelude::*;
 ///
 /// struct Content;
 /// impl Render for Content {

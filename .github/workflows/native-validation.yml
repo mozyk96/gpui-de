@@ -18,7 +18,7 @@ jobs:
         run: ./validation/windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: gpui-de-windows-smoke
+          name: glide-ui-windows-smoke
           path: |
             target/windows-validation/x86_64-pc-windows-msvc/release/examples/minimal.exe
             target/windows-validation/x86_64-pc-windows-msvc/release/examples/shader_preview.exe
@@ -38,6 +38,6 @@ jobs:
         run: bash validation/android/build-apk.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: gpui-de-android-arm64-smoke
-          path: target/android-validation/gpui-de-validation.apk
+          name: glide-ui-android-arm64-smoke
+          path: target/android-validation/glide-ui-validation.apk
           if-no-files-found: error

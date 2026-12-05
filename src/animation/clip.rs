@@ -119,7 +119,7 @@ impl EasingDefinition {
 /// A validated clip with its original editable definition.
 ///
 /// ```
-/// use gpui_de::animation::AnimationClip;
+/// use glide_ui::animation::AnimationClip;
 /// use std::time::Duration;
 ///
 /// let clip = AnimationClip::<f32>::from_json(r#"{
@@ -133,7 +133,7 @@ impl EasingDefinition {
 /// let mut preview = clip.timeline();
 /// preview.seek(Duration::from_millis(125));
 /// assert_eq!(preview.sample(clip.track()), 0.5);
-/// # Ok::<(), gpui_de::animation::ClipError>(())
+/// # Ok::<(), glide_ui::animation::ClipError>(())
 /// ```
 #[derive(Clone, Debug)]
 pub struct AnimationClip<T> {

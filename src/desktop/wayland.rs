@@ -11,8 +11,8 @@
 //! uses [`WindowOptions::display_id`] with IDs from [`App::displays`].
 //!
 //! ```
-//! use gpui_de::desktop::wayland::{PanelEdge, panel_options};
-//! use gpui_de::gpui::{WindowKind, px};
+//! use glide_ui::desktop::wayland::{PanelEdge, panel_options};
+//! use glide_ui::gpui::{WindowKind, px};
 //!
 //! let options = panel_options("my-panel", PanelEdge::Top, px(36.)).unwrap();
 //! let WindowKind::LayerShell(layer) = options.kind else { unreachable!() };
@@ -94,9 +94,9 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for RegistryProbe {
 /// in the builder. Set `options.display_id` before opening to select an output.
 ///
 /// ```no_run
-/// use gpui_de::{ColorMode, application, initialize};
-/// use gpui_de::desktop::wayland::{open_layer_window, wallpaper_options};
-/// use gpui_de::prelude::*;
+/// use glide_ui::{ColorMode, application, initialize};
+/// use glide_ui::desktop::wayland::{open_layer_window, wallpaper_options};
+/// use glide_ui::prelude::*;
 ///
 /// struct Wallpaper;
 /// impl Render for Wallpaper {

@@ -11,7 +11,7 @@ fi
 
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-"$root/target"}
 cargo build --locked --release --example live_validation
-run=$(mktemp -d "${TMPDIR:-/tmp}/gpui-de-wayland.XXXXXXXX")
+run=$(mktemp -d "${TMPDIR:-/tmp}/glide-ui-wayland.XXXXXXXX")
 mkdir -m 700 "$run/"{runtime,config,cache,data}
 cp examples/gradient.wgsl "$run/edit.wgsl"
 printf 'Edit %s/edit.wgsl to exercise live reload. Logs: %s\n' "$run" "$run"
@@ -19,7 +19,7 @@ printf 'Edit %s/edit.wgsl to exercise live reload. Logs: %s\n' "$run" "$run"
 export XDG_RUNTIME_DIR="$run/runtime" XDG_CONFIG_HOME="$run/config"
 export XDG_CACHE_HOME="$run/cache" XDG_DATA_HOME="$run/data"
 unset DISPLAY WAYLAND_SOCKET
-export WAYLAND_DISPLAY=gpui-de-test
+export WAYLAND_DISPLAY=glide-ui-test
 dbus-run-session -- bash -c '
     set -euo pipefail
     kwin_wayland --socket "$WAYLAND_DISPLAY" --wayland-display "$1" \

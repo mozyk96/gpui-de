@@ -6,7 +6,7 @@
 //! Linux desktop watchers; it does not depend on any Wayland protocol.
 //!
 //! ```no_run
-//! use gpui_de::desktop::tray::{TrayError, TrayHost};
+//! use glide_ui::desktop::tray::{TrayError, TrayHost};
 //!
 //! async fn connect_panel() -> Result<(), TrayError> {
 //!     let tray = TrayHost::register().await?;

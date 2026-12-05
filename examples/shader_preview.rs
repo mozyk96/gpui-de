@@ -2,16 +2,16 @@
 //! successful edit appends another PPM frame; diagnostics go to stderr.
 
 #[cfg(not(target_family = "wasm"))]
-fn main() -> gpui_de::gpui::Result<()> {
-    use gpui_de::file_watch::FileWatch;
-    use gpui_de::shaders::preview::{PreviewProgram, PreviewRenderer, PreviewTarget};
+fn main() -> glide_ui::gpui::Result<()> {
+    use glide_ui::file_watch::FileWatch;
+    use glide_ui::shaders::preview::{PreviewProgram, PreviewRenderer, PreviewTarget};
     use std::{env, fs, io::Write, path::PathBuf, sync::mpsc};
 
     async fn render(
         renderer: &PreviewRenderer,
         program: &PreviewProgram,
         target: &mut PreviewTarget,
-    ) -> gpui_de::gpui::Result<()> {
+    ) -> glide_ui::gpui::Result<()> {
         renderer.draw(program.pipeline(), &[], target).await?;
         let image = renderer.snapshot(target).await?;
         let (width, height) = target.dimensions();

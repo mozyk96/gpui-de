@@ -9,8 +9,8 @@
 //! use [`v_virtual_list`]; [`table`] also supports interactive column layouts.
 //!
 //! ```no_run
-//! use gpui_de::prelude::*;
-//! use gpui_de::widgets::button::{Button, ButtonVariants};
+//! use glide_ui::prelude::*;
+//! use glide_ui::widgets::button::{Button, ButtonVariants};
 //!
 //! fn toolbar() -> Div {
 //!     h_flex().gap_2().child(Button::new("save").primary().label("Save"))

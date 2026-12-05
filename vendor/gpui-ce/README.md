@@ -8,7 +8,7 @@ from [GPUI Community Edition](https://github.com/gpui-ce/gpui-ce).
 See [LICENSE-APACHE](LICENSE-APACHE). Use the original registry crate sources
 and the Git history of this directory when updating the snapshot.
 
-GPUI-DE compiles these sources privately for Linux and FreeBSD. The local
+Glide compiles these sources privately for Linux and FreeBSD. The local
 changes connect the platform to the embedded WGPU renderer, enable the
 upstream default Wayland and X11 implementations, and add the scene backdrop
 pass to WGPU frame encoding. All shared GPUI types and renderer shader

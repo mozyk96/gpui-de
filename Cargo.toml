@@ -1,11 +1,11 @@
 [package]
-name = "gpui-de"
+name = "glide-ui"
 version = "1.0.0"
 edition = "2024"
 rust-version = "1.95"
-description = "A practical toolkit for building native desktop applications with GPUI."
-repository = "https://github.com/mozyk96/gpui-de"
-documentation = "https://docs.rs/gpui-de"
+description = "A Rust UI framework built on GPUI Community Edition."
+repository = "https://github.com/mozyk96/glide"
+documentation = "https://docs.rs/glide-ui"
 readme = "README.md"
 license = "Apache-2.0"
 keywords = ["gpui", "gui", "desktop", "ide", "ui"]

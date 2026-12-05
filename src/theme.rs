@@ -49,10 +49,10 @@ pub fn toggle(window: Option<&mut Window>, cx: &mut App) -> ThemeMode {
 /// tokens and the base theme in step.
 ///
 /// ```no_run
-/// use gpui_de::prelude::*;
+/// use glide_ui::prelude::*;
 ///
 /// fn brand(cx: &mut App, blue: Hsla) {
-///     gpui_de::customize(cx, |theme| {
+///     glide_ui::customize(cx, |theme| {
 ///         theme.colors.primary = blue;
 ///         theme.radius = px(8.);
 ///     });

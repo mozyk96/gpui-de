@@ -11,10 +11,10 @@
 )]
 //!
 //! ```no_run
-//! use gpui_de::shaders::{ShaderSource, preview::PreviewRenderer};
-//! use gpui_de::gpui::{Img, img};
+//! use glide_ui::shaders::{ShaderSource, preview::PreviewRenderer};
+//! use glide_ui::gpui::{Img, img};
 //!
-//! async fn render_thumbnail(shader: &ShaderSource) -> gpui_de::gpui::Result<Img> {
+//! async fn render_thumbnail(shader: &ShaderSource) -> glide_ui::gpui::Result<Img> {
 //!     let renderer = PreviewRenderer::new().await?;
 //!     let pipeline = renderer.compile(shader, "main").await?;
 //!     let mut target = renderer.create_target(256, 144).await?;
@@ -66,7 +66,7 @@ where
     let worker_state = Arc::clone(&state);
     let worker_work = Arc::clone(&work);
     let spawned = std::thread::Builder::new()
-        .name("gpui-de-preview-readback".into())
+        .name("glide-ui-preview-readback".into())
         .spawn(move || {
             let work = worker_work
                 .lock()
@@ -158,7 +158,7 @@ impl PreviewRenderer {
     /// [`PREVIEW_FORMAT`] as a render attachment.
     pub fn from_device(device: wgpu::Device, queue: wgpu::Queue) -> Self {
         let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("GPUI-DE fullscreen preview vertex"),
+            label: Some("Glide fullscreen preview vertex"),
             source: wgpu::ShaderSource::Wgsl(FULLSCREEN_VERTEX.into()),
         });
         Self {
@@ -221,12 +221,12 @@ impl PreviewRenderer {
             let fragment = self
                 .device
                 .create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: Some("GPUI-DE preview fragment"),
+                    label: Some("Glide preview fragment"),
                     source: wgpu::ShaderSource::Wgsl(source.wgsl().into()),
                 });
             self.device
                 .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some("GPUI-DE shader preview"),
+                    label: Some("Glide shader preview"),
                     layout,
                     vertex: wgpu::VertexState {
                         module: &self.vertex,
@@ -283,7 +283,7 @@ impl PreviewRenderer {
         };
         self.checked(|| {
             let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("GPUI-DE shader preview target"),
+                label: Some("Glide shader preview target"),
                 size,
                 mip_level_count: 1,
                 sample_count: 1,
@@ -375,7 +375,7 @@ impl PreviewRenderer {
             target.readback = Some(
                 self.checked(|| {
                     self.device.create_buffer(&wgpu::BufferDescriptor {
-                        label: Some("GPUI-DE preview readback"),
+                        label: Some("Glide preview readback"),
                         size: bytes,
                         usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
                         mapped_at_creation: false,

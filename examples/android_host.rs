@@ -3,10 +3,10 @@
 //! forwarding its first `SurfaceHolder` callback.
 #![cfg(target_os = "android")]
 
-use gpui_de::app::android_host;
-use gpui_de::gpui::{self, AppContext};
-use gpui_de::prelude::*;
-use gpui_de::widgets::button::Button;
+use glide_ui::app::android_host;
+use glide_ui::gpui::{self, AppContext};
+use glide_ui::prelude::*;
+use glide_ui::widgets::button::Button;
 
 struct Counter(usize);
 
@@ -31,7 +31,7 @@ impl Render for Counter {
 /// Register the first launch and the root view for each hosted surface.
 pub fn start() {
     android_host::on_open_window(|_, cx| {
-        gpui_de::open_window_with(gpui::WindowOptions::default(), cx, |_, cx| {
+        glide_ui::open_window_with(gpui::WindowOptions::default(), cx, |_, cx| {
             cx.new(|_| Counter(0))
         })
         .expect("open GPUI content for the Android host");
@@ -39,8 +39,8 @@ pub fn start() {
     #[cfg(feature = "assets")]
     let assets = gpui::assets::Assets;
     #[cfg(not(feature = "assets"))]
-    let assets = gpui_de::widgets::widget_assets();
+    let assets = glide_ui::widgets::widget_assets();
     android_host::start_with_assets(assets, |cx| {
-        gpui_de::initialize(cx, ColorMode::System);
+        glide_ui::initialize(cx, ColorMode::System);
     });
 }

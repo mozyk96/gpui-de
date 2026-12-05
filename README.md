@@ -1,6 +1,6 @@
-# GPUI Developer Edition
+# Glide
 
-GPUI-DE is a small Rust toolkit for native desktop applications. It builds
+Glide is a small Rust toolkit for native desktop applications. It builds
 on GPUI Community Edition and its compatible GPUI Kit, retaining access to
 their full APIs while providing straightforward startup, dock and glass
 helpers.
@@ -9,25 +9,25 @@ helpers.
 
 ```toml
 [dependencies]
-gpui-de = "1.0"
+glide-ui = "1.0"
 ```
 
-For this checkout, use `gpui-de = { path = "../gpui-de" }` instead. Rust 1.95
+For a local checkout, use `glide-ui = { path = "../glide" }` instead. Rust 1.95
 or newer is required. Linux builds require the usual Wayland/X11, fontconfig
 and graphics development libraries.
 
 ```rust,no_run
-use gpui_de::prelude::*;
+use glide_ui::prelude::*;
 
 struct Hello;
 impl Render for Hello {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().size_full().flex().items_center().justify_center()
-            .child("Hello from GPUI-DE")
+            .child("Hello from Glide")
     }
 }
 fn main() {
-    gpui_de::run(LaunchOptions::new("Hello").dark(), |_, cx| cx.new(|_| Hello));
+    glide_ui::run(LaunchOptions::new("Hello").dark(), |_, cx| cx.new(|_| Hello));
 }
 ```
 
@@ -43,10 +43,9 @@ frame after each accepted save; compilation errors are printed to stderr.
 
 ## Platform support
 
-GPUI-DE 1.0.0 keeps every existing platform implementation. The support
-levels below describe what was actually verified for this release; they are
-not a reduction of the compiled platforms. See
-[RELEASE_NOTES.md](RELEASE_NOTES.md) for the release summary and
+Glide retains the GPUI-DE platform implementations. The table below records
+the prior GPUI-DE 1.0.0 validation baseline. See
+[RELEASE_NOTES.md](RELEASE_NOTES.md) for the historical release summary and
 [ROADMAP.md](ROADMAP.md) for the remaining validation work.
 
 | Target | Status in 1.0.0 |
@@ -73,7 +72,7 @@ supported in source with post-1.0 validation pending.
 - `widgets` exposes Kit controls, menus, dialogs, inputs, lists, tables,
   navigation, charts, and layouts. Configure the widget with its builders
   and compose it with fluent GPUI elements.
-- `gpui_de::gpui` re-exports GPUI Kit, including its `component` and `base`
+- `glide_ui::gpui` re-exports GPUI Kit, including its `component` and `base`
   namespaces. Use its controls, editor, dock serialization and lower-level
   GPUI functionality directly.
 - `Workspace`, `tabs` and `ContentPanel` simplify dock integration.
@@ -125,37 +124,36 @@ binds wgpu resources, and composes passes offscreen. Use `PreviewProgram` to
 retain a drawable pipeline when an edit fails. On Linux and FreeBSD,
 `WindowPreview` presents the result in a GPUI element without CPU readback.
 On other native backends, capture the final target as a GPUI image.
-On Linux and FreeBSD, `gpui_de::application` and `gpui_de::run` select
-GPUI-DE's WGPU backend. Use `effects::SceneLiquidGlass` in a GPUI canvas
+On Linux and FreeBSD, `glide_ui::application` and `glide_ui::run` select
+Glide's WGPU backend. Use `effects::SceneLiquidGlass` in a GPUI canvas
 paint callback to draw a lens over earlier content in the same layer, or use
 `effects::paint_scene_backdrop` for a custom shader pass. No additional
-Cargo configuration is required. The upstream `gpui_de::gpui::application`
+Cargo configuration is required. The upstream `glide_ui::gpui::application`
 remains available for applications that use the upstream platform directly;
 scene backdrop passes return an error on those windows. See
 [validation/README.md](validation/README.md) for the renderer build and the
 real-window validation fixture.
 
-On GPUI-DE windows, `Window::gpu_context()` still supplies the shared WGPU
+On Glide windows, `Window::gpu_context()` still supplies the shared WGPU
 device and queue, which `PreviewRenderer::from_window` uses. Applications
 that downcast `Window::gpu_context_info()` to the upstream renderer's
 concrete handle type should use the upstream application constructor.
 
 ### Release binary size
 
-GPUI-DE does not initialize the shader or animation helpers unless you call
+Glide does not initialize the shader or animation helpers unless you call
 them. The default release linker drops unreferenced helper code. When shipping
 an application, set `strip = "symbols"` in its `[profile.release]` if you do
 not need symbols in the distributed executable.
 
 ### API compatibility
 
-GPUI-DE 1.0.0 is the first stable release; see
-[RELEASE_NOTES.md](RELEASE_NOTES.md) for its support matrix and known
-limitations. The existing `gpui`, `base`, and `prelude` paths and the default
+To migrate from GPUI-DE, change the dependency to `glide-ui` and
+imports from `gpui_de` to `glide_ui`. The existing `gpui`, `base`, and `prelude` paths and the default
 `component` and `assets` features remain supported.
-The 1.0 compatibility policy covers public GPUI-DE APIs, documented default
+The 1.0 compatibility policy covers public Glide APIs, documented default
 behavior, and re-exported upstream types. Upstream changes that break those
-APIs require a GPUI-DE major release. See [ROADMAP.md](ROADMAP.md) for the
+APIs require a Glide major release. See [ROADMAP.md](ROADMAP.md) for the
 remaining post-1.0 validation and upstream work.
 
 ### Android Activity integration
@@ -181,6 +179,6 @@ MSVC build that checks the generated Direct3D shader objects.
 
 ## License and attribution
 
-Apache-2.0; see [LICENSE-APACHE](LICENSE-APACHE) and [NOTICE](NOTICE). GPUI-DE
+Apache-2.0; see [LICENSE-APACHE](LICENSE-APACHE) and [NOTICE](NOTICE). Glide
 depends on the Apache-2.0 GPUI-CE and GPUI-CE Kit ecosystem. Their upstream
 licenses and bundled asset licenses apply to those dependencies.

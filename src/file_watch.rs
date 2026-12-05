@@ -5,10 +5,10 @@
 //! continue to produce notifications.
 //!
 //! ```no_run
-//! use gpui_de::{file_watch::FileWatch, shaders::ShaderFile};
+//! use glide_ui::{file_watch::FileWatch, shaders::ShaderFile};
 //! use std::sync::mpsc;
 //!
-//! fn open(path: &str) -> gpui_de::gpui::Result<()> {
+//! fn open(path: &str) -> glide_ui::gpui::Result<()> {
 //!     let mut shader = ShaderFile::open(path)?;
 //!     let (send, receive) = mpsc::channel();
 //!     let _watch = FileWatch::new(shader.path(), move |event| {

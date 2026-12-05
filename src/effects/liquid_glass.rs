@@ -10,7 +10,7 @@ pub(super) const UNIFORM_SIZE: u64 = 64;
 
 pub(super) fn lens_sampler(device: &wgpu::Device) -> wgpu::Sampler {
     device.create_sampler(&wgpu::SamplerDescriptor {
-        label: Some("GPUI-DE liquid glass sampler"),
+        label: Some("Glide liquid glass sampler"),
         mag_filter: wgpu::FilterMode::Linear,
         min_filter: wgpu::FilterMode::Linear,
         ..Default::default()
@@ -98,9 +98,9 @@ impl LiquidGlassStyle {
 /// Use [`crate::Glass`] for fluent in-window backdrop blur.
 ///
 /// ```no_run
-/// use gpui_de::effects::{LiquidGlass, LiquidGlassStyle};
-/// use gpui_de::gpui::{Bounds, DevicePixels, Result, point, size};
-/// use gpui_de::shaders::preview::{PreviewRenderer, PreviewTarget};
+/// use glide_ui::effects::{LiquidGlass, LiquidGlassStyle};
+/// use glide_ui::gpui::{Bounds, DevicePixels, Result, point, size};
+/// use glide_ui::shaders::preview::{PreviewRenderer, PreviewTarget};
 ///
 /// async fn draw_glass(
 ///     renderer: &PreviewRenderer,
@@ -135,7 +135,7 @@ impl LiquidGlass {
                 let layout = pipeline.get_bind_group_layout(0);
                 let sampler = lens_sampler(device);
                 let uniform = device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("GPUI-DE liquid glass parameters"),
+                    label: Some("Glide liquid glass parameters"),
                     size: UNIFORM_SIZE,
                     usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
@@ -199,7 +199,7 @@ impl LiquidGlass {
                     renderer
                         .device()
                         .create_bind_group(&wgpu::BindGroupDescriptor {
-                            label: Some("GPUI-DE liquid glass resources"),
+                            label: Some("Glide liquid glass resources"),
                             layout: &self.layout,
                             entries: &[
                                 wgpu::BindGroupEntry {

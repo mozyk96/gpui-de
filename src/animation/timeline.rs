@@ -18,7 +18,7 @@ pub enum TimelineDirection {
 /// Playheads never read a clock, allocate, or request their own frames.
 ///
 /// ```
-/// use gpui_de::animation::{Timeline, TimelineDirection, motion::{Keyframe, Keyframes}};
+/// use glide_ui::animation::{Timeline, TimelineDirection, motion::{Keyframe, Keyframes}};
 /// use std::time::Duration;
 ///
 /// let opacity = Keyframes::try_new([Keyframe::new(0., 0_f32), Keyframe::new(1., 1.)])
@@ -152,7 +152,7 @@ impl Timeline {
 /// timelines or when the track changes every frame.
 ///
 /// ```
-/// use gpui_de::animation::{Timeline, bake_keyframes, motion::{Keyframe, Keyframes}};
+/// use glide_ui::animation::{Timeline, bake_keyframes, motion::{Keyframe, Keyframes}};
 /// use std::num::NonZeroU32;
 /// use std::time::Duration;
 ///

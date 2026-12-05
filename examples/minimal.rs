@@ -1,7 +1,7 @@
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn main() {
-    use gpui_de::prelude::*;
-    use gpui_de::widgets::button::{Button, ButtonVariants};
+    use glide_ui::prelude::*;
+    use glide_ui::widgets::button::{Button, ButtonVariants};
 
     struct Counter {
         count: usize,
@@ -60,8 +60,8 @@ fn main() {
         }
     }
 
-    gpui_de::run(
-        LaunchOptions::new("GPUI-DE counter")
+    glide_ui::run(
+        LaunchOptions::new("Glide counter")
             .dark()
             .size(700., 480.),
         |_, cx| cx.new(|_| Counter { count: 0 }),

@@ -76,11 +76,11 @@ pub(crate) fn backdrop_copy_region(
     })
 }
 
-/// A window cannot currently encode a GPUI-DE backdrop pass.
+/// A window cannot currently encode a Glide backdrop pass.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum SceneBackdropError {
-    /// The window was created without GPUI-DE's WGPU backend.
+    /// The window was created without Glide's WGPU backend.
     UnsupportedBackend,
     /// The window's GPU device has been lost; try again after recovery.
     DeviceLost,
@@ -90,7 +90,7 @@ impl fmt::Display for SceneBackdropError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::UnsupportedBackend => {
-                "scene backdrop requires a window from gpui_de::application"
+                "scene backdrop requires a window from glide_ui::application"
             }
             Self::DeviceLost => "the window's GPU device was lost",
         })
@@ -183,7 +183,7 @@ pub(crate) fn paint_scene_backdrop_with_queue(
 /// [`LiquidGlassStyle`].
 ///
 /// ```
-/// use gpui_de::{
+/// use glide_ui::{
 ///     effects::{LiquidGlassStyle, SceneLiquidGlass},
 ///     gpui::{IntoElement, Styled, canvas, px},
 /// };
@@ -193,7 +193,7 @@ pub(crate) fn paint_scene_backdrop_with_queue(
 ///         |_, _, _| {},
 ///         move |bounds, _, window, _| {
 ///             glass.paint(window, bounds, LiquidGlassStyle::default())
-///                 .expect("window opened by gpui_de::application");
+///                 .expect("window opened by glide_ui::application");
 ///         },
 ///     )
 ///     .w(px(180.))
@@ -262,7 +262,7 @@ impl SceneLiquidGlass {
                 let slot = state.bind_backdrop(queue, frame, backdrop, parameters);
                 let group = &state.bindings[slot].group;
                 let mut render = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("GPUI-DE scene liquid glass"),
+                    label: Some("Glide scene liquid glass"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: target,
                         depth_slice: None,
@@ -314,15 +314,15 @@ struct LensBinding {
 impl Pipeline {
     fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
         let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("GPUI-DE fullscreen scene vertex"),
+            label: Some("Glide fullscreen scene vertex"),
             source: wgpu::ShaderSource::Wgsl(FULLSCREEN_VERTEX.into()),
         });
         let lens = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("GPUI-DE scene lens"),
+            label: Some("Glide scene lens"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("GPUI-DE scene lens"),
+            label: Some("Glide scene lens"),
             layout: None,
             vertex: wgpu::VertexState {
                 module: &vertex,
@@ -383,7 +383,7 @@ impl Pipeline {
         }
 
         let uniform = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("GPUI-DE scene lens parameters"),
+            label: Some("Glide scene lens parameters"),
             size: UNIFORM_SIZE,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
@@ -406,7 +406,7 @@ impl Pipeline {
         uniform: &wgpu::Buffer,
     ) -> wgpu::BindGroup {
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("GPUI-DE scene lens backdrop"),
+            label: Some("Glide scene lens backdrop"),
             layout: &self.layout,
             entries: &[
                 wgpu::BindGroupEntry {

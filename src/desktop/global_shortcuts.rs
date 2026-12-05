@@ -5,7 +5,7 @@
 //! Open a session only when the application needs shortcuts.
 //!
 //! ```no_run
-//! use gpui_de::desktop::global_shortcuts::{GlobalShortcutSession, NewShortcut, PortalError};
+//! use glide_ui::desktop::global_shortcuts::{GlobalShortcutSession, NewShortcut, PortalError};
 //!
 //! async fn install_shortcuts() -> Result<(), PortalError> {
 //!     let session = GlobalShortcutSession::connect().await?;

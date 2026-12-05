@@ -5,9 +5,9 @@
 //! window. No workspace support is inferred from a compositor's name.
 //!
 //! ```no_run
-//! use gpui_de::desktop::wayland::workspaces::WorkspaceMonitor;
+//! use glide_ui::desktop::wayland::workspaces::WorkspaceMonitor;
 //!
-//! fn read_workspaces() -> gpui_de::gpui::Result<()> {
+//! fn read_workspaces() -> glide_ui::gpui::Result<()> {
 //!     let Some(mut monitor) = WorkspaceMonitor::connect()? else {
 //!         return Ok(());
 //!     };

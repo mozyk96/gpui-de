@@ -69,7 +69,7 @@ impl WindowPreview {
                 renderer
                     .device()
                     .create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("GPUI-DE preview presentation input"),
+                        label: Some("Glide preview presentation input"),
                         layout: &pipeline.get_bind_group_layout(0),
                         entries: &[wgpu::BindGroupEntry {
                             binding: 0,
@@ -110,7 +110,7 @@ impl WindowPreview {
     /// [`PreviewRenderer::snapshot`] on your original target to produce a
     /// portable GPUI image.
     /// ```no_run
-    /// use gpui_de::{gpui::{Styled, Surface, Window}, shaders::preview::{WindowPreview, WindowPreviewError}};
+    /// use glide_ui::{gpui::{Styled, Surface, Window}, shaders::preview::{WindowPreview, WindowPreviewError}};
     ///
     /// fn shader_view(window: &Window, preview: &WindowPreview) -> Result<Surface, WindowPreviewError> {
     ///     Ok(preview.surface(window)?.size_full())

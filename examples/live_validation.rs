@@ -2,7 +2,7 @@
 
 #[cfg(target_os = "linux")]
 mod linux {
-    use gpui_de::{
+    use glide_ui::{
         animation::{FrameClock, Timeline, TimelineDirection},
         desktop::wayland::{
             Anchor, KeyboardInteractivity, Layer, LayerShellOptions, PanelEdge, is_wayland,
@@ -89,7 +89,7 @@ mod linux {
         target: PreviewTarget,
         presentation: WindowPreview,
         _watcher: FileWatch,
-        lens: gpui_de::effects::SceneLiquidGlass,
+        lens: glide_ui::effects::SceneLiquidGlass,
         probe: BackdropProbe,
     }
 
@@ -148,7 +148,7 @@ mod linux {
                 target,
                 presentation,
                 _watcher: watcher,
-                lens: gpui_de::effects::SceneLiquidGlass::new(),
+                lens: glide_ui::effects::SceneLiquidGlass::new(),
                 probe: BackdropProbe::new(cx),
             })
         }
@@ -220,13 +220,13 @@ mod linux {
                 let probe = self.probe.clone();
                 optics
                     .child(
-                        gpui_de::gpui::canvas(
+                        glide_ui::gpui::canvas(
                             |_, _, _| {},
                             move |bounds, _, window, _| {
                                 lens.paint(
                                     window,
                                     bounds,
-                                    gpui_de::effects::LiquidGlassStyle {
+                                    glide_ui::effects::LiquidGlassStyle {
                                         radius: 12.,
                                         blur: 14.,
                                         refraction: 18.,
@@ -252,7 +252,7 @@ mod linux {
                             .bg(rgb(0xe4e0d8)),
                     )
                     .child(
-                        gpui_de::gpui::canvas(
+                        glide_ui::gpui::canvas(
                             |_, _, _| {},
                             move |bounds, _, window, _| probe.paint(window, bounds),
                         )
@@ -323,15 +323,15 @@ mod linux {
     struct BackdropProbe {
         queued: Arc<AtomicBool>,
         readback: async_channel::Sender<(
-            gpui_de::shaders::preview::wgpu::Device,
-            gpui_de::shaders::preview::wgpu::Buffer,
-            gpui_de::shaders::preview::wgpu::TextureFormat,
+            glide_ui::shaders::preview::wgpu::Device,
+            glide_ui::shaders::preview::wgpu::Buffer,
+            glide_ui::shaders::preview::wgpu::TextureFormat,
         )>,
     }
 
     impl BackdropProbe {
         fn new(cx: &mut Context<Live>) -> Self {
-            use gpui_de::shaders::preview::wgpu;
+            use glide_ui::shaders::preview::wgpu;
 
             let (readback, receiver) =
                 async_channel::bounded::<(wgpu::Device, wgpu::Buffer, wgpu::TextureFormat)>(1);
@@ -391,7 +391,7 @@ mod linux {
         }
 
         fn paint(self, window: &mut Window, bounds: Bounds<Pixels>) {
-            use gpui_de::{effects::paint_scene_backdrop, shaders::preview::wgpu};
+            use glide_ui::{effects::paint_scene_backdrop, shaders::preview::wgpu};
 
             if self.queued.load(Ordering::Relaxed) {
                 return;
@@ -451,17 +451,17 @@ mod linux {
             .ok_or_else(|| anyhow::anyhow!("usage: live_validation <editable shader.wgsl>"))?;
         let version =
             layer_shell_version()?.ok_or_else(|| anyhow::anyhow!("Layer Shell is required"))?;
-        gpui_de::application().run(move |cx| {
+        glide_ui::application().run(move |cx| {
             assert!(is_wayland(cx));
-            gpui_de::initialize(cx, ColorMode::Dark);
+            glide_ui::initialize(cx, ColorMode::Dark);
             for (role, options) in [
                 (
                     "wallpaper",
-                    wallpaper_options("gpui-de-validation-wallpaper"),
+                    wallpaper_options("glide-ui-validation-wallpaper"),
                 ),
                 (
                     "panel",
-                    panel_options("gpui-de-validation-panel", PanelEdge::Top, px(32.)).unwrap(),
+                    panel_options("glide-ui-validation-panel", PanelEdge::Top, px(32.)).unwrap(),
                 ),
             ] {
                 open_layer_window(options, cx, |window, cx| {
@@ -477,7 +477,7 @@ mod linux {
                 .expect("open validation layer");
             }
             let layer = LayerShellOptions::default()
-                .namespace("gpui-de-validation-keyboard")
+                .namespace("glide-ui-validation-keyboard")
                 .layer(Layer::Overlay)
                 .anchor(Anchor::BOTTOM | Anchor::RIGHT)
                 .keyboard_interactivity(KeyboardInteractivity::OnDemand);
@@ -487,8 +487,8 @@ mod linux {
                 cx.new(|cx| KeyboardLayer(cx.focus_handle()))
             })
             .expect("open on-demand keyboard layer");
-            let options = LaunchOptions::new("GPUI-DE live validation").size(760., 500.);
-            gpui_de::open_window(&options, cx, |window, cx| {
+            let options = LaunchOptions::new("Glide live validation").size(760., 500.);
+            glide_ui::open_window(&options, cx, |window, cx| {
                 window.on_next_frame(|_, _| println!("WINDOW_READY"));
                 cx.new(|cx| Live::new(window, cx, path).expect("initialize live validation view"))
             })

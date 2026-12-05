@@ -36,9 +36,9 @@ PY
 if [[ ! -f "$out/validation.keystore" ]]; then
     keytool -genkeypair -keystore "$out/validation.keystore" -storepass android \
         -keypass android -alias validation -keyalg RSA -keysize 2048 \
-        -validity 3650 -dname "CN=GPUI-DE Android Validation"
+        -validity 3650 -dname "CN=Glide Android Validation"
 fi
 "$build_tools/apksigner" sign --ks "$out/validation.keystore" --ks-pass pass:android \
-    --out "$out/gpui-de-validation.apk" "$out/aligned.apk"
-"$build_tools/apksigner" verify --verbose "$out/gpui-de-validation.apk"
-"$build_tools/zipalign" -c -P 16 4 "$out/gpui-de-validation.apk"
+    --out "$out/glide-ui-validation.apk" "$out/aligned.apk"
+"$build_tools/apksigner" verify --verbose "$out/glide-ui-validation.apk"
+"$build_tools/zipalign" -c -P 16 4 "$out/glide-ui-validation.apk"
